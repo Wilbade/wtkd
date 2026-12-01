@@ -492,6 +492,48 @@
             font-size: 11.5px;
             font-weight: 800;
         }
+
+        .btn-arquivar-aluno {
+            background: rgba(255,159,10,0.14);
+            color: #ff9f0a;
+            border: 1px solid rgba(255,159,10,0.45);
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 12px;
+            font-weight: 700;
+            padding: 5px 8px;
+            margin-left: 5px;
+            vertical-align: middle;
+        }
+
+        @media (max-width: 768px) {
+            .txt-btn-mobile-hide { display: none; }
+            .btn-arquivar-aluno {
+                padding: 4px 7px;
+                font-size: 15px;
+                margin-left: 4px;
+            }
+            .subabas-alunos-bar {
+                gap: 8px;
+                margin-bottom: 10px;
+                padding-bottom: 10px;
+            }
+            .subabas-grupo {
+                width: 100%;
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 8px;
+            }
+            .btn-subaba-alunos {
+                justify-content: center;
+                padding: 8px 10px;
+                font-size: 12px;
+            }
+            .subabas-busca-wrap {
+                max-width: 100% !important;
+                width: 100%;
+            }
+        }
     </style>
 
     <div class="secao-titulo">Lista de Chamada &amp; Controle de Alunos</div>
@@ -507,7 +549,7 @@
             </button>
         </div>
 
-        <div style="display: flex; align-items: center; gap: 8px; flex: 1; max-width: 280px;">
+        <div class="subabas-busca-wrap" style="display: flex; align-items: center; gap: 8px; flex: 1; max-width: 280px;">
             <input type="text" id="busca_rapida_chamada" placeholder="🔍 Buscar aluno pelo nome..."
                 oninput="carregarListaChamada()"
                 style="width: 100%; padding: 9px 12px; background: var(--input-bg); border: 1px solid var(--input-border); border-radius: 8px; color: #fff; font-size: 13px; outline: none;">
@@ -1648,7 +1690,7 @@
         }
     }
 </script>
-<script src="conexao.js?v=20261130"></script>
+<script src="conexao.js?v=20261130b"></script>
 <!-- Quill JS -->
 <script src="https://cdn.quilljs.com/1.3.6/quill.js"></script>
 <script>
