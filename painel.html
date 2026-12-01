@@ -417,6 +417,7 @@
     <nav id="main-nav" class="global-nav">
         <a href="#" id="nav-chamada" class="nav-item ativa" onclick="alternarAba('aba-chamada', this)"><span>📅</span>Chamada</a>
         <a href="#" id="nav-relatorio" class="nav-item" onclick="alternarAba('aba-relatorio', this)"><span>📋</span>Presenças</a>
+        <a href="#" id="nav-certificados" class="nav-item" onclick="alternarAba('aba-certificados', this)"><span>🎓</span>Certificados</a>
         <a href="#" id="nav-blog" class="nav-item" onclick="alternarAba('aba-blog', this)"><span>📰</span>Blog</a>
         <a href="#" id="nav-matricula" class="nav-item" onclick="alternarAba('aba-cadastro', this)"><span>📝</span>Matrícula</a>
         <a href="exame.html" id="nav-exame" class="nav-item"><span>🥋</span>Exame</a>
@@ -434,12 +435,92 @@
      O tbody#tabelaChamada é o ponto de entrada do JS.
 ============================================================ -->
 <section id="aba-chamada" class="conteudo-secao ativa">
-    <div class="secao-titulo">Lista de Chamada</div>
+    <style>
+        .subabas-alunos-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 16px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid var(--card-border);
+        }
+
+        .subabas-grupo {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .btn-subaba-alunos {
+            padding: 9px 16px;
+            background: var(--card-bg);
+            color: var(--text-muted);
+            border: 1px solid var(--card-border);
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            transition: all 0.2s;
+        }
+
+        .btn-subaba-alunos:hover {
+            color: #fff;
+            border-color: #3a3a3c;
+        }
+
+        .btn-subaba-alunos.ativa-ativos {
+            background: rgba(48, 209, 88, 0.15);
+            color: #30d158;
+            border-color: #30d158;
+        }
+
+        .btn-subaba-alunos.ativa-arquivados {
+            background: rgba(255, 159, 10, 0.15);
+            color: #ff9f0a;
+            border-color: #ff9f0a;
+        }
+
+        .badge-cont-alunos {
+            background: rgba(0,0,0,0.4);
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 11.5px;
+            font-weight: 800;
+        }
+    </style>
+
+    <div class="secao-titulo">Lista de Chamada &amp; Controle de Alunos</div>
+
+    <!-- 2 Sub-abas: Alunos Ativos vs Alunos Arquivados (Inativos) -->
+    <div class="subabas-alunos-bar">
+        <div class="subabas-grupo">
+            <button type="button" id="btn_subaba_ativos" class="btn-subaba-alunos ativa-ativos" onclick="alternarFiltroStatusChamada('ativo')">
+                🟢 Alunos Ativos <span class="badge-cont-alunos" id="cont_alunos_ativos">0</span>
+            </button>
+            <button type="button" id="btn_subaba_arquivados" class="btn-subaba-alunos" onclick="alternarFiltroStatusChamada('inativo')">
+                📦 Alunos Arquivados <span class="badge-cont-alunos" id="cont_alunos_arquivados">0</span>
+            </button>
+        </div>
+
+        <div style="display: flex; align-items: center; gap: 8px; flex: 1; max-width: 280px;">
+            <input type="text" id="busca_rapida_chamada" placeholder="🔍 Buscar aluno pelo nome..."
+                oninput="carregarListaChamada()"
+                style="width: 100%; padding: 9px 12px; background: var(--input-bg); border: 1px solid var(--input-border); border-radius: 8px; color: #fff; font-size: 13px; outline: none;">
+        </div>
+    </div>
 
     <div class="filtro-data" style="justify-content: space-between;">
-        <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+        <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;" id="bloco_seletor_data_chamada">
             <label for="data_chamada">Data da aula:</label>
             <input type="date" id="data_chamada">
+        </div>
+        <div id="aviso_modo_arquivados" style="display: none; font-size: 12.5px; color: #ff9f0a; background: rgba(255,159,10,0.1); border: 1px solid rgba(255,159,10,0.3); padding: 6px 12px; border-radius: 8px; font-weight: 600;">
+            📦 Exibindo alunos arquivados (não aparecem na lista de presença). Clique em "Reativar" caso o aluno retorne.
         </div>
         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
             <button type="button" onclick="alternarAba('aba-relatorio', document.getElementById('nav-relatorio'))" style="padding: 8px 14px; background: #1c1c1e; border: 1px solid #3a3a3c; color: #ff9f0a; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer;">📋 Ver Lista / WhatsApp</button>
@@ -456,8 +537,8 @@
                     <th>Idade</th>
                     <th>Graduação</th>
                     <th>Treinos</th>
-                    <th style="text-align:center; width:60px">Editar</th>
-                    <th style="text-align:right">Presença</th>
+                    <th style="text-align:center; width:115px">Ações</th>
+                    <th style="text-align:right" id="th_acao_presenca">Presença</th>
                 </tr>
             </thead>
             <!--
@@ -1090,6 +1171,277 @@
 </section>
 
 <!-- ============================================================
+     ABA 1.8: GERADOR DE CERTIFICADOS EM LOTE E INDIVIDUAL
+     Gera certificados em PDF Vetorial 100% fiéis ao modelo do
+     Google Drive (3 assinaturas alinhadas, carimbo embaixo do
+     Grão Mestre José Alberto, média em branco ou preenchida).
+============================================================ -->
+<section id="aba-certificados" class="conteudo-secao">
+    <style>
+        .cert-lote-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 18px;
+            margin-bottom: 20px;
+        }
+
+        @media (min-width: 860px) {
+            .cert-lote-grid {
+                grid-template-columns: 1.1fr 0.9fr;
+            }
+        }
+
+        .cert-painel-box {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 12px;
+            padding: 18px;
+        }
+
+        .cert-painel-box h3 {
+            font-size: 15px;
+            font-weight: 800;
+            text-transform: uppercase;
+            color: #fff;
+            margin-bottom: 6px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .cert-painel-box p {
+            font-size: 12.5px;
+            color: var(--text-muted);
+            margin-bottom: 12px;
+            line-height: 1.4;
+        }
+
+        .cert-textarea-lote {
+            width: 100%;
+            min-height: 150px;
+            background: #0d0d0f;
+            border: 1px solid #333;
+            border-radius: 8px;
+            color: #fff;
+            padding: 12px;
+            font-family: 'Consolas', monospace;
+            font-size: 13px;
+            line-height: 1.5;
+            resize: vertical;
+            outline: none;
+            margin-bottom: 10px;
+        }
+        .cert-textarea-lote:focus { border-color: var(--accent); }
+
+        .cert-tabela-lote-wrapper {
+            overflow-x: auto;
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 12px;
+            margin-top: 16px;
+        }
+
+        .tabela-lote-cert {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+
+        .tabela-lote-cert th,
+        .tabela-lote-cert td {
+            padding: 10px 12px;
+            border-bottom: 1px solid #222;
+            text-align: left;
+            vertical-align: middle;
+        }
+
+        .tabela-lote-cert th {
+            background: #1c1c1e;
+            color: var(--text-muted);
+            font-size: 11px;
+            text-transform: uppercase;
+            font-weight: 700;
+        }
+
+        .input-lote-cert {
+            background: #1c1c1e;
+            border: 1px solid #333;
+            color: #fff;
+            padding: 7px 10px;
+            border-radius: 6px;
+            font-size: 13px;
+            width: 100%;
+            outline: none;
+        }
+        .input-lote-cert:focus { border-color: var(--accent); }
+
+        .btn-lote-acao {
+            padding: 10px 16px;
+            border-radius: 8px;
+            border: none;
+            font-size: 12.5px;
+            font-weight: 800;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: opacity 0.15s;
+        }
+        .btn-lote-acao:hover { opacity: 0.9; }
+    </style>
+
+    <div class="relatorio-topo">
+        <div>
+            <div class="secao-titulo" style="margin-bottom: 4px;">Gerador de Certificados de GUB (Individual e em Lote)</div>
+            <div class="relatorio-aviso-outubro">
+                🥋 Modelo Oficial Vetorial (3 Assinaturas Alinhadas + Carimbo Grão Mestre José Alberto)
+            </div>
+        </div>
+        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+            <button type="button" class="btn-lote-acao" style="background: #27272a; color: #fff; border: 1px solid #3f3f46;" onclick="window.open('certificado.html?branco=1', '_blank')">
+                📄 Abrir Certificado em Branco
+            </button>
+            <button type="button" class="btn-pdf-externo" onclick="abrirPreviewLoteCertificados()">
+                🎓 Gerar Certificados do Lote (Ver / Baixar PDFs)
+            </button>
+        </div>
+    </div>
+
+    <!-- Configurações Globais do Exame para o Lote -->
+    <div class="relatorio-filtros-card">
+        <div class="relatorio-campo">
+            <label for="lote_cert_data">Data do Exame (Sai no Rodapé)</label>
+            <input type="date" id="lote_cert_data" onchange="sincronizarConfiguracoesLote()">
+        </div>
+
+        <div class="relatorio-campo">
+            <label for="lote_cert_teste_padrao">Nº do Teste (Sequência)</label>
+            <select id="lote_cert_teste_padrao" onchange="aplicarTestePadraoNoLote()">
+                <option value="2º" selected>2º Teste (Exame Atual)</option>
+                <option value="auto">Automático pela Faixa (1º, 2º, 3º...)</option>
+                <option value="1º">1º Teste</option>
+                <option value="3º">3º Teste</option>
+                <option value="4º">4º Teste</option>
+                <option value="5º">5º Teste</option>
+                <option value="">Deixar em Branco (____)</option>
+            </select>
+        </div>
+
+        <div class="relatorio-campo">
+            <label for="lote_cert_gub_padrao">GUB Padrão (p/ Nomes sem Faixa)</label>
+            <select id="lote_cert_gub_padrao">
+                <option value="auto">Automático (Próxima Faixa do Aluno no Banco)</option>
+                <option value="9gub">9º GUB (Faixa Branca Ponta Amarela)</option>
+                <option value="8gub" selected>8º GUB (Faixa Amarela)</option>
+                <option value="7gub">7º GUB (Faixa Amarela Ponta Verde)</option>
+                <option value="6gub">6º GUB (Faixa Verde)</option>
+                <option value="5gub">5º GUB (Faixa Verde Ponta Azul)</option>
+                <option value="4gub">4º GUB (Faixa Azul)</option>
+                <option value="3gub">3º GUB (Faixa Azul Ponta Vermelha)</option>
+                <option value="2gub">2º GUB (Faixa Vermelha)</option>
+                <option value="1gub">1º GUB (Faixa Vermelha Ponta Preta)</option>
+            </select>
+        </div>
+
+        <div class="relatorio-campo">
+            <label for="lote_cert_media_padrao">Média Final (%) Padrão</label>
+            <input type="text" id="lote_cert_media_padrao" placeholder="Vazio = _____ % em branco" oninput="aplicarMediaPadraoNoLote()">
+        </div>
+    </div>
+
+    <!-- Duas Caixas: 1. Colar Lista de Nomes | 2. Puxar Alunos Cadastrados -->
+    <div class="cert-lote-grid">
+        <!-- Caixa 1: Colar Lista -->
+        <div class="cert-painel-box">
+            <h3><span>📝</span> 1. Colar Lista de Alunos para Exame</h3>
+            <p>
+                Cole um aluno por linha. Você pode colar <strong>só o nome</strong> ou <strong>Nome - GUB/Faixa</strong>:<br>
+                <span style="color:#ff9f0a;font-family:monospace;font-size:11.5px;">
+                    Agnes Souza Costa - 8º GUB (Faixa Amarela)<br>
+                    Davi de Castro Ferreira - 7º GUB (Faixa Amarela Ponta Verde)
+                </span>
+            </p>
+            <textarea id="textarea_lote_cert" class="cert-textarea-lote" placeholder="Ex:&#10;Agnes Souza Costa - 8º GUB (Faixa Amarela)&#10;Davi de Castro Ferreira - 7º GUB (Faixa Amarela Ponta Verde)&#10;Ravi Oliveira Henrique Silva"></textarea>
+            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                <button type="button" class="btn-lote-acao" style="background: #30d158; color: #05210c;" onclick="importarTextoParaLoteCertificados(false)">
+                    ➕ Adicionar Lista Colada à Tabela
+                </button>
+                <button type="button" class="btn-lote-acao" style="background: #1c1c1e; color: #ccc; border: 1px solid #333;" onclick="importarTextoParaLoteCertificados(true)">
+                    🔄 Substituir Tabela pela Lista Colada
+                </button>
+            </div>
+        </div>
+
+        <!-- Caixa 2: Puxar do Sistema -->
+        <div class="cert-painel-box">
+            <h3><span>🥋</span> 2. Ou Puxar dos Alunos Cadastrados</h3>
+            <p>
+                Puxe os alunos diretamente do banco de dados. O sistema já preenche o nome completo e sugere automaticamente a <strong>próxima faixa (GUB)</strong> da sequência de cada aluno:
+            </p>
+
+            <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 14px;">
+                <div style="display: flex; gap: 8px;">
+                    <select id="select_aluno_avulso_cert" class="input-lote-cert" style="flex: 1;">
+                        <option value="">Selecione um aluno cadastrado...</option>
+                    </select>
+                    <button type="button" class="btn-lote-acao" style="background: var(--accent); color: #000;" onclick="adicionarAlunoBancoAoLote()">
+                        ➕ Incluir
+                    </button>
+                </div>
+
+                <button type="button" class="btn-lote-acao" style="background: #1c2b20; color: #30d158; border: 1px solid rgba(48,209,88,0.35); justify-content: center;" onclick="carregarTodosAlunosAtivosNoLote()">
+                    📋 Puxar Todos os Alunos Ativos (Com Próximo GUB Automático)
+                </button>
+
+                <button type="button" class="btn-lote-acao" style="background: #1c1c1e; color: #ff6961; border: 1px solid #3a2020; justify-content: center;" onclick="limparTabelaLoteCertificados()">
+                    🗑️ Limpar Lista do Lote
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tabela de Revisão Um por Um -->
+    <div class="cert-painel-box">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 10px;">
+            <div>
+                <h3 style="margin-bottom: 2px;">📋 Lista de Certificados Prontos para Gerar (<span id="contador_lote_cert">0</span>)</h3>
+                <p style="margin-bottom: 0;">Revise ou ajuste o Nº do Teste, o GUB/Faixa, a Média (vazio = em branco para preencher à mão) e clique em Gerar.</p>
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <button type="button" class="btn-lote-acao" style="background: #27272a; color: #fff; border: 1px solid #3f3f46;" onclick="adicionarLinhaEmBrancoLote()">
+                    ➕ Linha Manual
+                </button>
+                <button type="button" class="btn-pdf-externo" onclick="abrirPreviewLoteCertificados()">
+                    🎓 Abrir e Baixar Todos os Certificados (<span id="contador_btn_lote_cert">0</span>)
+                </button>
+            </div>
+        </div>
+
+        <div class="cert-tabela-lote-wrapper">
+            <table class="tabela-lote-cert">
+                <thead>
+                    <tr>
+                        <th style="width: 40px;">#</th>
+                        <th>Nome Completo do Aluno</th>
+                        <th style="width: 110px;">Nº do Teste</th>
+                        <th style="width: 310px;">Graduação Oficial (GUB e Faixa)</th>
+                        <th style="width: 120px;">Média (%)</th>
+                        <th style="width: 150px; text-align: right;">Ações</th>
+                    </tr>
+                </thead>
+                <tbody id="tbody_lote_certificados">
+                    <tr>
+                        <td colspan="6" style="text-align: center; color: #8e8e93; padding: 24px;">
+                            Nenhum aluno na lista do lote ainda. Cole os nomes acima ou clique em "Puxar Todos os Alunos Ativos".
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+<!-- ============================================================
      ABA 2: MATRÍCULA / CADASTRO DE ALUNOS
      Formulário híbrido INSERT (novo) / UPDATE (edição).
      O campo oculto #aluno_id_edicao controla o modo:
@@ -1290,6 +1642,9 @@
         if (botaoClicado) botaoClicado.classList.add('ativa');
         if (secaoId === 'aba-relatorio' && typeof carregarRelatorioPresenca === 'function') {
             carregarRelatorioPresenca();
+        }
+        if (secaoId === 'aba-certificados' && typeof inicializarAbaCertificados === 'function') {
+            inicializarAbaCertificados();
         }
     }
 </script>

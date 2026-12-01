@@ -258,11 +258,83 @@ function calcularMetaHoras(idade, faixa) {
 
 
 // ============================================================================
-// 5. OPERAÇÕES DE FLUXO: LISTA DE CHAMADA DIÁRIA
+// 5. OPERAÇÕES DE FLUXO: LISTA DE CHAMADA DIÁRIA E CONTROLE ATIVOS/ARQUIVADOS
 // ============================================================================
 
+let statusFiltroChamada = 'ativo'; // 'ativo' | 'inativo'
+
 /**
- * Carrega e renderiza a tabela de chamada com todos os alunos ativos.
+ * Alterna entre a sub-aba de "Alunos Ativos" e "Alunos Arquivados".
+ * @param {'ativo'|'inativo'} novoStatus
+ */
+function alternarFiltroStatusChamada(novoStatus) {
+    statusFiltroChamada = novoStatus;
+
+    const btnAtivos     = document.getElementById('btn_subaba_ativos');
+    const btnArquivados = document.getElementById('btn_subaba_arquivados');
+    const blocoData     = document.getElementById('bloco_seletor_data_chamada');
+    const avisoArq      = document.getElementById('aviso_modo_arquivados');
+    const thAcao        = document.getElementById('th_acao_presenca');
+
+    if (novoStatus === 'inativo') {
+        if (btnAtivos)     btnAtivos.classList.remove('ativa-ativos');
+        if (btnArquivados) btnArquivados.classList.add('ativa-arquivados');
+        if (blocoData)     blocoData.style.display = 'none';
+        if (avisoArq)      avisoArq.style.display  = 'block';
+        if (thAcao)        thAcao.textContent      = 'Status / Reativar';
+    } else {
+        if (btnAtivos)     btnAtivos.classList.add('ativa-ativos');
+        if (btnArquivados) btnArquivados.classList.remove('ativa-arquivados');
+        if (blocoData)     blocoData.style.display = 'flex';
+        if (avisoArq)      avisoArq.style.display  = 'none';
+        if (thAcao)        thAcao.textContent      = 'Presença';
+    }
+
+    carregarListaChamada();
+}
+
+/**
+ * Arquiva (status = 'inativo') ou Reativa (status = 'ativo') um aluno sem apagar seu histórico.
+ */
+async function alterarStatusAluno(alunoId, nomeAluno, novoStatus) {
+    if (!validarUUID(alunoId)) return;
+
+    if (novoStatus === 'inativo') {
+        const confirmar = confirm(
+            `Deseja arquivar o(a) aluno(a) "${nomeAluno}"?\n\n` +
+            `• Todos os dados e histórico ficam guardados em "Alunos Arquivados".\n` +
+            `• Ele(a) deixará de aparecer na Lista de Chamada e na Lista de Presenças.\n` +
+            `• Se voltar a treinar, basta clicar em "Reativar Aluno".`
+        );
+        if (!confirmar) return;
+    }
+
+    const { error } = await supabaseClient
+        .from('alunos')
+        .update({ status: novoStatus })
+        .eq('id', alunoId);
+
+    if (error) {
+        console.error('❌ Erro ao alterar status do aluno:', error.message);
+        exibirToast(`Erro ao atualizar status: ${error.message}`, 'erro');
+        return;
+    }
+
+    // Invalida caches das abas de Relatório de Presenças e Certificados
+    relatorioCacheCarregado = false;
+    abaCertInicializada = false;
+
+    if (novoStatus === 'inativo') {
+        exibirToast(`📦 ${nomeAluno} foi arquivado(a) e removido(a) da lista ativa.`, 'aviso');
+    } else {
+        exibirToast(`🟢 ${nomeAluno} foi reativado(a) e voltou para a lista de presença!`, 'sucesso');
+    }
+
+    carregarListaChamada();
+}
+
+/**
+ * Carrega e renderiza a tabela de chamada (Alunos Ativos ou Alunos Arquivados).
  *
  * QUERIES:
  *   1. alunos + JOIN progresso_tecnico → faixa_atual e horas acumuladas
@@ -283,12 +355,13 @@ async function carregarListaChamada() {
     }
     const dataSelecionada = campoData.value;
 
-    // --- QUERY 1: Alunos ativos com progresso técnico via JOIN ---
-    const { data: listaAlunos, error: erroAlunos } = await supabaseClient
+    // --- QUERY 1: Todos os alunos com progresso técnico via JOIN ---
+    const { data: todosAlunos, error: erroAlunos } = await supabaseClient
         .from('alunos')
         .select(`
             id,
             nome,
+            status,
             data_nascimento,
             cpf,
             tamanho_dobok,
@@ -298,7 +371,6 @@ async function carregarListaChamada() {
             faixa_inicial_cadastro,
             progresso_tecnico (faixa_atual, horas_acumuladas)
         `)
-        .eq('status', 'ativo')
         .order('nome', { ascending: true });
 
     // --- QUERY 2: Presenças do dia selecionado ---
@@ -312,12 +384,41 @@ async function carregarListaChamada() {
         return;
     }
 
+    // Contabiliza ativos vs arquivados para os badges das sub-abas
+    const listaAtivos     = (todosAlunos || []).filter(a => (a.status || 'ativo') === 'ativo');
+    const listaArquivados = (todosAlunos || []).filter(a => a.status === 'inativo');
+
+    const elContAtivos = document.getElementById('cont_alunos_ativos');
+    const elContArq    = document.getElementById('cont_alunos_arquivados');
+    if (elContAtivos) elContAtivos.textContent = String(listaAtivos.length);
+    if (elContArq)    elContArq.textContent    = String(listaArquivados.length);
+
+    // Filtra conforme a sub-aba ativa ('ativo' ou 'inativo') e busca rápida por nome
+    const termoBusca = (document.getElementById('busca_rapida_chamada')?.value || '').trim().toLowerCase();
+    const listaBase = (statusFiltroChamada === 'inativo') ? listaArquivados : listaAtivos;
+    const listaAlunos = termoBusca
+        ? listaBase.filter(a => a.nome.toLowerCase().includes(termoBusca))
+        : listaBase;
+
     // Array de IDs com presença registrada hoje (para o includes() abaixo)
     const IDsComPresenca = presencasDoDia.map(p => p.aluno_id);
 
     const tabela = document.getElementById('tabelaChamada');
     if (!tabela) return;
     tabela.innerHTML = ''; // Limpa iteração anterior
+
+    if (listaAlunos.length === 0) {
+        const trVazia = document.createElement('tr');
+        const tdVazia = document.createElement('td');
+        tdVazia.colSpan = 7;
+        tdVazia.style.cssText = 'text-align:center;padding:28px;color:#8e8e93;';
+        tdVazia.textContent = statusFiltroChamada === 'inativo'
+            ? 'Nenhum aluno arquivado no momento.'
+            : 'Nenhum aluno ativo encontrado.';
+        trVazia.appendChild(tdVazia);
+        tabela.appendChild(trVazia);
+        return;
+    }
 
     listaAlunos.forEach(aluno => {
 
@@ -408,19 +509,20 @@ async function carregarListaChamada() {
         tdHoras.appendChild(spanHoras);
         tdHoras.appendChild(spanSelo);
 
-        // --- Coluna 6: Botão Editar ---
+        // --- Coluna 6: Ações (Editar + Certificado + Arquivar) ---
         // ANTI-XSS: Dados do aluno ficam em data-* attributes,
         // NÃO em strings de onclick=. O listener delegado abaixo lê o dataset.
         const tdEditar = document.createElement('td');
         tdEditar.style.textAlign = 'center';
+        tdEditar.style.whiteSpace = 'nowrap';
 
-        // Permissão: Apenas contas master podem editar
+        // Permissão: Apenas contas master podem editar ou arquivar
         const contaAtual = localStorage.getItem('wtkd_conta');
         if (isMaster(contaAtual)) {
             const btnEditar = document.createElement('button');
             btnEditar.textContent    = '✏️';
             btnEditar.title          = 'Editar Cadastro';
-            btnEditar.style.cssText  = 'background:none;border:none;cursor:pointer;font-size:18px;padding:4px;';
+            btnEditar.style.cssText  = 'background:none;border:none;cursor:pointer;font-size:17px;padding:4px;';
             btnEditar.dataset.action = 'editar';
 
             btnEditar.dataset.id           = aluno.id;
@@ -445,16 +547,35 @@ async function carregarListaChamada() {
 
         const btnCertificado = document.createElement('button');
         btnCertificado.textContent    = '🖨️';
-        btnCertificado.title          = 'Imprimir Certificado (Último Exame)';
-        btnCertificado.style.cssText  = 'background:none;border:none;cursor:pointer;font-size:18px;padding:4px;margin-left:5px;';
+        btnCertificado.title          = 'Gerar Certificado Completo do Aluno';
+        btnCertificado.style.cssText  = 'background:none;border:none;cursor:pointer;font-size:17px;padding:4px;margin-left:3px;';
         btnCertificado.onclick = () => window.open(`certificado.html?ids=${aluno.id}`, '_blank');
         tdEditar.appendChild(btnCertificado);
 
-        // --- Coluna 7: Botão de Presença ---
+        if (isMaster(contaAtual) && statusFiltroChamada === 'ativo') {
+            const btnArquivar = document.createElement('button');
+            btnArquivar.textContent       = '📦';
+            btnArquivar.title             = 'Arquivar Aluno (Tirar da Lista de Presença)';
+            btnArquivar.style.cssText     = 'background:none;border:none;cursor:pointer;font-size:17px;padding:4px;margin-left:3px;opacity:0.85;';
+            btnArquivar.dataset.action    = 'arquivar';
+            btnArquivar.dataset.alunoId   = aluno.id;
+            btnArquivar.dataset.alunoNome = aluno.nome;
+            tdEditar.appendChild(btnArquivar);
+        }
+
+        // --- Coluna 7: Botão de Presença (se Ativo) ou Reativar (se Arquivado) ---
         const tdPresenca = document.createElement('td');
         tdPresenca.style.textAlign = 'right';
 
-        if (jaTemPresenca) {
+        if (statusFiltroChamada === 'inativo') {
+            const btnReativar = document.createElement('button');
+            btnReativar.textContent       = '🔄 Reativar Aluno';
+            btnReativar.style.cssText     = 'padding:6px 12px;font-size:12px;background:#1c421c;color:#30d158;border:1px solid #30d158;border-radius:6px;cursor:pointer;font-weight:bold;';
+            btnReativar.dataset.action    = 'reativar';
+            btnReativar.dataset.alunoId   = aluno.id;
+            btnReativar.dataset.alunoNome = aluno.nome;
+            tdPresenca.appendChild(btnReativar);
+        } else if (jaTemPresenca) {
             const lacre = document.createElement('span');
             lacre.style.cssText = 'padding:6px 12px;font-size:12px;background:#1c1c1e;color:#8e8e93;border:1px solid #2c2c2e;border-radius:4px;display:inline-block;';
             lacre.textContent   = '🔒 Registrada';
@@ -505,6 +626,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (btn.dataset.action === 'presenca') {
                 registrarPresenca(btn.dataset.alunoId);
+            }
+
+            if (btn.dataset.action === 'arquivar') {
+                alterarStatusAluno(btn.dataset.alunoId, btn.dataset.alunoNome, 'inativo');
+            }
+
+            if (btn.dataset.action === 'reativar') {
+                alterarStatusAluno(btn.dataset.alunoId, btn.dataset.alunoNome, 'ativo');
             }
         });
     }
@@ -1422,3 +1551,502 @@ function abrirRelatorioPDFExterno() {
 
     window.open(`relatorio-presenca.html?${params.toString()}`, '_blank');
 }
+
+
+// ============================================================================
+// 10. GERADOR DE CERTIFICADOS DE GUB (INDIVIDUAL E EM LOTE)
+//     - Reconhecimento automático de "Nome - Xº GUB (Faixa ...)"
+//     - Integração com banco de alunos (sugere próxima faixa da sequência)
+//     - Abre certificado.html?lote=1 que gera PDFs Vetoriais idênticos ao Drive
+// ============================================================================
+
+const CATALOGO_GUBS_PAINEL = [
+    { codigo: '9gub',  gubNum: '9º',  faixaTexto: 'Branca Ponta Amarela', labelCompleto: '9º GUB (Faixa Branca Ponta Amarela)', testeSeq: '1º' },
+    { codigo: '8gub',  gubNum: '8º',  faixaTexto: 'Amarela',              labelCompleto: '8º GUB (Faixa Amarela)',              testeSeq: '2º' },
+    { codigo: '7gub',  gubNum: '7º',  faixaTexto: 'Amarela Ponta Verde',  labelCompleto: '7º GUB (Faixa Amarela Ponta Verde)',  testeSeq: '3º' },
+    { codigo: '6gub',  gubNum: '6º',  faixaTexto: 'Verde',                labelCompleto: '6º GUB (Faixa Verde)',                testeSeq: '4º' },
+    { codigo: '5gub',  gubNum: '5º',  faixaTexto: 'Verde Ponta Azul',     labelCompleto: '5º GUB (Faixa Verde Ponta Azul)',     testeSeq: '5º' },
+    { codigo: '4gub',  gubNum: '4º',  faixaTexto: 'Azul',                 labelCompleto: '4º GUB (Faixa Azul)',                 testeSeq: '6º' },
+    { codigo: '3gub',  gubNum: '3º',  faixaTexto: 'Azul Ponta Vermelha',  labelCompleto: '3º GUB (Faixa Azul Ponta Vermelha)',  testeSeq: '7º' },
+    { codigo: '2gub',  gubNum: '2º',  faixaTexto: 'Vermelha',             labelCompleto: '2º GUB (Faixa Vermelha)',             testeSeq: '8º' },
+    { codigo: '1gub',  gubNum: '1º',  faixaTexto: 'Vermelha Ponta Preta', labelCompleto: '1º GUB (Faixa Vermelha Ponta Preta)', testeSeq: '9º' },
+    { codigo: '10gub', gubNum: '10º', faixaTexto: 'Branca',               labelCompleto: '10º GUB (Faixa Branca)',              testeSeq: '1º' }
+];
+
+let certAlunosBancoCache = [];
+let itensLoteCertificados = [];
+let abaCertInicializada = false;
+
+function normalizarTextoComparacao(str) {
+    return String(str || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+}
+
+/**
+ * Resolve o código de GUB ('9gub', '8gub', '7gub'...) a partir de texto ou faixa do banco.
+ */
+function resolverGubPainel(textoOuFaixa, promoverParaProxima = false) {
+    const s = normalizarTextoComparacao(textoOuFaixa);
+
+    const direto = CATALOGO_GUBS_PAINEL.find(g => g.codigo === s);
+    if (direto && !promoverParaProxima) return direto;
+
+    let cod = '8gub';
+    if (s.includes('9') || s.includes('ponta amarela')) {
+        cod = '9gub';
+    } else if (s.includes('7') || s.includes('ponta verde')) {
+        cod = '7gub';
+    } else if (s.includes('8') || s === 'amarela' || s.includes('faixa amarela')) {
+        cod = '8gub';
+    } else if (s.includes('5') || s.includes('ponta azul')) {
+        cod = '5gub';
+    } else if (s.includes('6') || s === 'verde' || s.includes('faixa verde')) {
+        cod = '6gub';
+    } else if (s.includes('3') || s.includes('ponta vermelha')) {
+        cod = '3gub';
+    } else if (s.includes('4') || s === 'azul' || s.includes('faixa azul')) {
+        cod = '4gub';
+    } else if (s.includes('1º gub') || s.includes('1° gub') || s.includes('1 gub') || s.includes('ponta preta')) {
+        cod = '1gub';
+    } else if (s.includes('2') || s === 'vermelha' || s.includes('faixa vermelha')) {
+        cod = '2gub';
+    } else if (s.includes('10') || s === 'branca' || s.includes('faixa branca')) {
+        cod = '10gub';
+    }
+
+    if (!promoverParaProxima) {
+        return CATALOGO_GUBS_PAINEL.find(g => g.codigo === cod) || CATALOGO_GUBS_PAINEL[1];
+    }
+
+    const MAPA_PROX = {
+        '10gub': '9gub',
+        '9gub':  '8gub',
+        '8gub':  '7gub',
+        '7gub':  '6gub',
+        '6gub':  '5gub',
+        '5gub':  '4gub',
+        '4gub':  '3gub',
+        '3gub':  '2gub',
+        '2gub':  '1gub',
+        '1gub':  '1gub'
+    };
+
+    const prox = MAPA_PROX[cod] || '8gub';
+    return CATALOGO_GUBS_PAINEL.find(g => g.codigo === prox) || CATALOGO_GUBS_PAINEL[1];
+}
+
+/**
+ * Inicializa a aba de Certificados, carregando a lista de alunos ativos do banco.
+ */
+async function inicializarAbaCertificados() {
+    const inputData = document.getElementById('lote_cert_data');
+    if (inputData && !inputData.value) {
+        inputData.value = new Date().toISOString().split('T')[0];
+    }
+
+    if (!abaCertInicializada || certAlunosBancoCache.length === 0) {
+        const { data, error } = await supabaseClient
+            .from('alunos')
+            .select(`
+                id,
+                nome,
+                faixa_inicial_cadastro,
+                progresso_tecnico (faixa_atual, horas_acumuladas)
+            `)
+            .eq('status', 'ativo')
+            .order('nome', { ascending: true });
+
+        if (!error && data) {
+            certAlunosBancoCache = data.map(a => {
+                const faixaAtual = (a.progresso_tecnico && a.progresso_tecnico[0])
+                    ? a.progresso_tecnico[0].faixa_atual
+                    : (a.faixa_inicial_cadastro || 'Branca');
+                return {
+                    id: a.id,
+                    nome: a.nome,
+                    faixaAtual
+                };
+            });
+            abaCertInicializada = true;
+            popularSelectAlunosCertificados();
+        }
+    }
+
+    renderizarTabelaLoteCertificados();
+}
+
+function popularSelectAlunosCertificados() {
+    const sel = document.getElementById('select_aluno_avulso_cert');
+    if (!sel) return;
+    sel.innerHTML = '<option value="">Selecione um aluno cadastrado...</option>';
+
+    certAlunosBancoCache.forEach(a => {
+        const proxGub = resolverGubPainel(a.faixaAtual, true);
+        const opt = document.createElement('option');
+        opt.value = a.id;
+        opt.textContent = `${a.nome} (Atual: ${a.faixaAtual} → Vai p/: ${proxGub.labelCompleto})`;
+        sel.appendChild(opt);
+    });
+}
+
+function obterTestePadraoConfigurado(gubObj) {
+    const modoTeste = document.getElementById('lote_cert_teste_padrao')?.value ?? '2º';
+    if (modoTeste === 'auto') {
+        return gubObj ? gubObj.testeSeq : '2º';
+    }
+    return modoTeste;
+}
+
+/**
+ * Importa as linhas coladas na caixa de texto para a tabela do lote.
+ * Reconhece linhas com "Nome - 8º GUB (Faixa Amarela)" ou apenas "Nome".
+ */
+function importarTextoParaLoteCertificados(substituir = false) {
+    const textarea = document.getElementById('textarea_lote_cert');
+    if (!textarea || !textarea.value.trim()) {
+        exibirToast('Cole pelo menos um nome na caixa de texto.', 'aviso');
+        return;
+    }
+
+    if (substituir) {
+        itensLoteCertificados = [];
+    }
+
+    const gubPadraoSelect = document.getElementById('lote_cert_gub_padrao')?.value || 'auto';
+    const mediaPadrao = (document.getElementById('lote_cert_media_padrao')?.value || '').trim();
+    const linhas = textarea.value.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+
+    let adicionados = 0;
+
+    linhas.forEach(linhaBruta => {
+        // Remove numeração inicial tipo "1. ", "02 - ", "• "
+        let linha = linhaBruta.replace(/^(?:\d+[\.\)\-]\s*|[•\*]\s*)/, '').trim();
+        if (!linha) return;
+
+        let nomeExtraido = linha;
+        let gubEspecificado = null;
+
+        // Verifica se a linha tem separador (" - ", " — ", " | ", " : ", ";") ou menção a "Xº GUB" / "(Faixa"
+        const matchSeparador = linha.match(/^(.+?)\s*(?:[-—|:;]|(?=\b\d{1,2}\s*[º°]?\s*gub\b))\s*(.+)$/i);
+        if (matchSeparador) {
+            const possivelNome = matchSeparador[1].trim();
+            const possivelFaixa = matchSeparador[2].trim();
+            if (possivelFaixa.match(/gub|faixa|amarela|verde|azul|vermelha|preta|branca/i)) {
+                nomeExtraido = possivelNome;
+                gubEspecificado = resolverGubPainel(possivelFaixa, false);
+            }
+        }
+
+        // Procura o aluno no cache do banco pelo nome (ignorando acentos)
+        const nomeNorm = normalizarTextoComparacao(nomeExtraido);
+        const alunoBanco = certAlunosBancoCache.find(a => normalizarTextoComparacao(a.nome) === nomeNorm)
+            || certAlunosBancoCache.find(a => normalizarTextoComparacao(a.nome).includes(nomeNorm));
+
+        let gubFinal = gubEspecificado;
+        if (!gubFinal) {
+            if (gubPadraoSelect === 'auto' && alunoBanco) {
+                gubFinal = resolverGubPainel(alunoBanco.faixaAtual, true);
+            } else if (gubPadraoSelect !== 'auto') {
+                gubFinal = CATALOGO_GUBS_PAINEL.find(g => g.codigo === gubPadraoSelect) || CATALOGO_GUBS_PAINEL[1];
+            } else {
+                gubFinal = CATALOGO_GUBS_PAINEL[1]; // 8º GUB (Faixa Amarela)
+            }
+        }
+
+        itensLoteCertificados.push({
+            id: alunoBanco ? alunoBanco.id : `manual_${Date.now()}_${adicionados}`,
+            nome: alunoBanco ? alunoBanco.nome : nomeExtraido,
+            faixaBanco: alunoBanco ? alunoBanco.faixaAtual : '',
+            numeroTeste: obterTestePadraoConfigurado(gubFinal),
+            gubCodigo: gubFinal.codigo,
+            media: mediaPadrao
+        });
+        adicionados++;
+    });
+
+    renderizarTabelaLoteCertificados();
+    exibirToast(`✅ ${adicionados} ${adicionados === 1 ? 'aluno adicionado' : 'alunos adicionados'} ao lote!`, 'sucesso');
+}
+
+/**
+ * Adiciona 1 aluno selecionado no dropdown do banco à lista do lote.
+ */
+function adicionarAlunoBancoAoLote() {
+    const sel = document.getElementById('select_aluno_avulso_cert');
+    if (!sel || !sel.value) {
+        exibirToast('Selecione um aluno na lista.', 'aviso');
+        return;
+    }
+
+    const aluno = certAlunosBancoCache.find(a => a.id === sel.value);
+    if (!aluno) return;
+
+    const gubObj = resolverGubPainel(aluno.faixaAtual, true);
+    const mediaPadrao = (document.getElementById('lote_cert_media_padrao')?.value || '').trim();
+
+    itensLoteCertificados.push({
+        id: aluno.id,
+        nome: aluno.nome,
+        faixaBanco: aluno.faixaAtual,
+        numeroTeste: obterTestePadraoConfigurado(gubObj),
+        gubCodigo: gubObj.codigo,
+        media: mediaPadrao
+    });
+
+    sel.value = '';
+    renderizarTabelaLoteCertificados();
+    exibirToast(`✅ ${aluno.nome} incluído no lote!`, 'sucesso');
+}
+
+/**
+ * Carrega todos os alunos ativos do banco na tabela do lote, já com o próximo GUB calculado.
+ */
+function carregarTodosAlunosAtivosNoLote() {
+    if (certAlunosBancoCache.length === 0) {
+        exibirToast('Aguarde o carregamento dos alunos...', 'aviso');
+        return;
+    }
+
+    const mediaPadrao = (document.getElementById('lote_cert_media_padrao')?.value || '').trim();
+
+    itensLoteCertificados = certAlunosBancoCache.map(aluno => {
+        const gubObj = resolverGubPainel(aluno.faixaAtual, true);
+        return {
+            id: aluno.id,
+            nome: aluno.nome,
+            faixaBanco: aluno.faixaAtual,
+            numeroTeste: obterTestePadraoConfigurado(gubObj),
+            gubCodigo: gubObj.codigo,
+            media: mediaPadrao
+        };
+    });
+
+    renderizarTabelaLoteCertificados();
+    exibirToast(`✅ ${itensLoteCertificados.length} alunos carregados no lote!`, 'sucesso');
+}
+
+function adicionarLinhaEmBrancoLote() {
+    const gubPadraoSelect = document.getElementById('lote_cert_gub_padrao')?.value || '8gub';
+    const gubObj = CATALOGO_GUBS_PAINEL.find(g => g.codigo === gubPadraoSelect) || CATALOGO_GUBS_PAINEL[1];
+    const mediaPadrao = (document.getElementById('lote_cert_media_padrao')?.value || '').trim();
+
+    itensLoteCertificados.push({
+        id: `manual_${Date.now()}`,
+        nome: '',
+        faixaBanco: '',
+        numeroTeste: obterTestePadraoConfigurado(gubObj),
+        gubCodigo: gubObj.codigo,
+        media: mediaPadrao
+    });
+    renderizarTabelaLoteCertificados();
+}
+
+function limparTabelaLoteCertificados() {
+    if (itensLoteCertificados.length === 0) return;
+    itensLoteCertificados = [];
+    renderizarTabelaLoteCertificados();
+    exibirToast('Lista do lote limpa.', 'aviso');
+}
+
+function removerItemLoteCertificado(index) {
+    itensLoteCertificados.splice(index, 1);
+    renderizarTabelaLoteCertificados();
+}
+
+function aplicarTestePadraoNoLote() {
+    itensLoteCertificados.forEach(item => {
+        const gubObj = CATALOGO_GUBS_PAINEL.find(g => g.codigo === item.gubCodigo);
+        item.numeroTeste = obterTestePadraoConfigurado(gubObj);
+    });
+    renderizarTabelaLoteCertificados();
+}
+
+function aplicarMediaPadraoNoLote() {
+    const mediaPadrao = (document.getElementById('lote_cert_media_padrao')?.value || '').trim();
+    itensLoteCertificados.forEach(item => {
+        item.media = mediaPadrao;
+    });
+    renderizarTabelaLoteCertificados();
+}
+
+function sincronizarConfiguracoesLote() {
+    // Mantém estado pronto para exportação
+}
+
+/**
+ * Renderiza a tabela interativa de revisão do lote de certificados.
+ */
+function renderizarTabelaLoteCertificados() {
+    const tbody = document.getElementById('tbody_lote_certificados');
+    const cont1 = document.getElementById('contador_lote_cert');
+    const cont2 = document.getElementById('contador_btn_lote_cert');
+
+    if (cont1) cont1.textContent = String(itensLoteCertificados.length);
+    if (cont2) cont2.textContent = String(itensLoteCertificados.length);
+    if (!tbody) return;
+
+    tbody.innerHTML = '';
+
+    if (itensLoteCertificados.length === 0) {
+        const trVazio = document.createElement('tr');
+        trVazio.innerHTML = `
+            <td colspan="6" style="text-align: center; color: #8e8e93; padding: 24px;">
+                Nenhum aluno na lista do lote ainda. Cole os nomes acima ou clique em "Puxar Todos os Alunos Ativos".
+            </td>
+        `;
+        tbody.appendChild(trVazio);
+        return;
+    }
+
+    itensLoteCertificados.forEach((item, idx) => {
+        const tr = document.createElement('tr');
+
+        // Coluna 1: #
+        const tdNum = document.createElement('td');
+        tdNum.style.fontWeight = '700';
+        tdNum.style.color = '#8e8e93';
+        tdNum.textContent = String(idx + 1);
+
+        // Coluna 2: Nome Completo
+        const tdNome = document.createElement('td');
+        const inpNome = document.createElement('input');
+        inpNome.type = 'text';
+        inpNome.className = 'input-lote-cert';
+        inpNome.style.fontWeight = '700';
+        inpNome.placeholder = 'Nome completo do aluno';
+        inpNome.value = item.nome;
+        inpNome.oninput = (e) => { itensLoteCertificados[idx].nome = e.target.value; };
+        tdNome.appendChild(inpNome);
+
+        // Coluna 3: Nº do Teste
+        const tdTeste = document.createElement('td');
+        const inpTeste = document.createElement('input');
+        inpTeste.type = 'text';
+        inpTeste.className = 'input-lote-cert';
+        inpTeste.style.textAlign = 'center';
+        inpTeste.placeholder = 'Ex: 2º';
+        inpTeste.value = item.numeroTeste;
+        inpTeste.oninput = (e) => { itensLoteCertificados[idx].numeroTeste = e.target.value; };
+        tdTeste.appendChild(inpTeste);
+
+        // Coluna 4: Graduação Oficial (GUB + Faixa)
+        const tdGub = document.createElement('td');
+        const selGub = document.createElement('select');
+        selGub.className = 'input-lote-cert';
+        CATALOGO_GUBS_PAINEL.forEach(g => {
+            const opt = document.createElement('option');
+            opt.value = g.codigo;
+            opt.textContent = g.labelCompleto;
+            if (g.codigo === item.gubCodigo) opt.selected = true;
+            selGub.appendChild(opt);
+        });
+        selGub.onchange = (e) => {
+            itensLoteCertificados[idx].gubCodigo = e.target.value;
+            if (document.getElementById('lote_cert_teste_padrao')?.value === 'auto') {
+                const gObj = CATALOGO_GUBS_PAINEL.find(g => g.codigo === e.target.value);
+                if (gObj) {
+                    itensLoteCertificados[idx].numeroTeste = gObj.testeSeq;
+                    inpTeste.value = gObj.testeSeq;
+                }
+            }
+        };
+        tdGub.appendChild(selGub);
+
+        // Coluna 5: Média (%)
+        const tdMedia = document.createElement('td');
+        const inpMedia = document.createElement('input');
+        inpMedia.type = 'text';
+        inpMedia.className = 'input-lote-cert';
+        inpMedia.style.textAlign = 'center';
+        inpMedia.placeholder = 'Em branco';
+        inpMedia.value = item.media;
+        inpMedia.oninput = (e) => { itensLoteCertificados[idx].media = e.target.value; };
+        tdMedia.appendChild(inpMedia);
+
+        // Coluna 6: Ações (Ver Individual + Remover)
+        const tdAcoes = document.createElement('td');
+        tdAcoes.style.textAlign = 'right';
+        tdAcoes.style.whiteSpace = 'nowrap';
+
+        const btnVerUm = document.createElement('button');
+        btnVerUm.type = 'button';
+        btnVerUm.className = 'btn-copiar-individual';
+        btnVerUm.style.marginRight = '6px';
+        btnVerUm.textContent = '🎓 Gerar Este';
+        btnVerUm.onclick = () => abrirPreviewUnicoDoLote(idx);
+
+        const btnRem = document.createElement('button');
+        btnRem.type = 'button';
+        btnRem.className = 'btn-copiar-individual';
+        btnRem.style.color = '#ff6961';
+        btnRem.textContent = '🗑️';
+        btnRem.title = 'Remover da lista';
+        btnRem.onclick = () => removerItemLoteCertificado(idx);
+
+        tdAcoes.appendChild(btnVerUm);
+        tdAcoes.appendChild(btnRem);
+
+        tr.appendChild(tdNum);
+        tr.appendChild(tdNome);
+        tr.appendChild(tdTeste);
+        tr.appendChild(tdGub);
+        tr.appendChild(tdMedia);
+        tr.appendChild(tdAcoes);
+
+        tbody.appendChild(tr);
+    });
+}
+
+/**
+ * Abre certificado.html?lote=1 com todos os itens configurados na tabela.
+ */
+function abrirPreviewLoteCertificados() {
+    if (itensLoteCertificados.length === 0) {
+        exibirToast('Adicione pelo menos 1 aluno à lista do lote antes de gerar.', 'aviso');
+        return;
+    }
+
+    const dataExame = document.getElementById('lote_cert_data')?.value
+        || new Date().toISOString().split('T')[0];
+    const numTestePadrao = document.getElementById('lote_cert_teste_padrao')?.value ?? '2º';
+
+    const payload = {
+        dataExame,
+        numTestePadrao,
+        itens: itensLoteCertificados.map(item => ({
+            ...item,
+            dataISO: dataExame
+        }))
+    };
+
+    localStorage.setItem('wtkd_lote_certificados', JSON.stringify(payload));
+    window.open('certificado.html?lote=1', '_blank');
+}
+
+/**
+ * Abre certificado.html?lote=1 apenas para 1 aluno específico da tabela do lote.
+ */
+function abrirPreviewUnicoDoLote(index) {
+    const item = itensLoteCertificados[index];
+    if (!item) return;
+
+    const dataExame = document.getElementById('lote_cert_data')?.value
+        || new Date().toISOString().split('T')[0];
+    const numTestePadrao = document.getElementById('lote_cert_teste_padrao')?.value ?? '2º';
+
+    const payload = {
+        dataExame,
+        numTestePadrao,
+        itens: [{
+            ...item,
+            dataISO: dataExame
+        }]
+    };
+
+    localStorage.setItem('wtkd_lote_certificados', JSON.stringify(payload));
+    window.open('certificado.html?lote=1', '_blank');
+}
+

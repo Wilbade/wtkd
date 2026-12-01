@@ -7,302 +7,536 @@
     <link rel="icon" type="image/png" sizes="48x48" href="/public/assets/images/favicon-48x48.png">
     <link rel="icon" type="image/png" sizes="192x192" href="/public/assets/images/favicon-192x192.png">
     <link rel="apple-touch-icon" sizes="180x180" href="/public/assets/images/apple-touch-icon.png">
-    <title>Certificado de Exame — WTKD</title>
-    
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Times+New+Roman:wght@400;700&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
-    
+    <title>Certificados Oficiais de GUB — Wil Taekwondo</title>
+
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- pdf-lib para geração de PDF Vetorial 100% idêntico ao Google Drive -->
+    <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    <!-- JSZip para baixar todos os PDFs individuais ("Um por Um") em um único .zip -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <!-- Template Vetorial Base em Base64 (funciona offline e via file:// local sem erro de CORS) -->
+    <script src="public/assets/certificado_template_base.js"></script>
+
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
-        
+
         body {
-            font-family: 'Times New Roman', Times, serif;
-            background: #52525e;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+            background: #18181b;
+            color: #fff;
             display: flex;
             flex-direction: column;
             align-items: center;
-            padding: 20px;
+            min-height: 100vh;
+            padding-bottom: 60px;
         }
 
+        /* ======================================================
+           BARRA DE CONTROLE SUPERIOR (OCULTA NA IMPRESSÃO)
+        ====================================================== */
+        .painel-topo-cert {
+            width: 100%;
+            background: #0f0f12;
+            border-bottom: 1px solid #27272a;
+            padding: 14px 20px;
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+            box-shadow: 0 6px 24px rgba(0,0,0,0.6);
+        }
+
+        .topo-inner {
+            max-width: 1180px;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .topo-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+
+        .topo-titulo {
+            font-size: 16px;
+            font-weight: 900;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .topo-titulo span { color: #ff1a1a; }
+
+        .topo-botoes {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .btn-cert {
+            padding: 9px 15px;
+            border-radius: 8px;
+            border: none;
+            font-weight: 800;
+            font-size: 12.5px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            text-decoration: none;
+            transition: opacity 0.15s, transform 0.1s;
+        }
+        .btn-cert:hover { opacity: 0.92; }
+        .btn-cert:active { transform: scale(0.98); }
+        .btn-cert:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        .btn-pdf-individual { background: #30d158; color: #05210c; }
+        .btn-pdf-zip { background: #ff9f0a; color: #1c1100; }
+        .btn-pdf-unico { background: #ff1a1a; color: #fff; }
+        .btn-print { background: #0a84ff; color: #fff; }
+        .btn-fechar { background: #27272a; color: #e4e4e7; border: 1px solid #3f3f46; }
+
+        .topo-controles {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+            gap: 10px;
+            background: #18181b;
+            border: 1px solid #27272a;
+            border-radius: 10px;
+            padding: 12px;
+            align-items: end;
+        }
+
+        .ctrl-grupo {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .ctrl-grupo label {
+            font-size: 10.5px;
+            font-weight: 700;
+            color: #a1a1aa;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+        }
+
+        .ctrl-grupo input,
+        .ctrl-grupo select {
+            padding: 8px 10px;
+            background: #09090b;
+            border: 1px solid #3f3f46;
+            border-radius: 6px;
+            color: #fff;
+            font-size: 13px;
+            outline: none;
+        }
+
+        /* ======================================================
+           CONTAINER DE PREVIEW DOS CERTIFICADOS
+        ====================================================== */
         #certificados-container {
             width: 100%;
             display: flex;
             flex-direction: column;
             align-items: center;
-            gap: 40px;
+            gap: 32px;
+            padding: 24px 12px;
         }
 
-        /* Estilo do Certificado Individual (A4 Paisagem) */
-        .certificado {
-            width: 297mm;
-            height: 210mm;
-            background: #fff;
-            position: relative;
-            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        .cert-card-wrapper {
             display: flex;
             flex-direction: column;
-            justify-content: center;
             align-items: center;
-            overflow: hidden;
-            padding: 10mm; /* Espaço externo da moldura */
+            gap: 8px;
         }
 
-        /* Moldura Dupla (fina externa, grossa interna) */
-        .moldura-dupla {
-            width: 100%;
-            height: 100%;
-            border: 2px solid #000; /* Fina Externa */
-            padding: 5px;
-            position: relative;
-        }
-        .moldura-interna {
-            width: 100%;
-            height: 100%;
-            border: 5px solid #000; /* Grossa Interna */
-            padding: 20px;
-            position: relative;
-        }
-
-        /* HEADER LOGOS E TEXTO */
-        .cabecalho {
+        .cert-mini-bar {
+            width: 841.89pt;
+            max-width: 96vw;
+            background: #27272a;
+            border: 1px solid #3f3f46;
+            border-radius: 8px;
+            padding: 8px 14px;
             display: flex;
             justify-content: space-between;
             align-items: center;
-            width: 100%;
-            padding: 0 30px;
-            margin-top: 10px;
+            gap: 10px;
+            flex-wrap: wrap;
+            font-size: 12.5px;
         }
 
-        .logo-esq, .logo-dir {
-            width: 140px;
-            height: 140px;
+        .cert-mini-inputs {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .cert-mini-inputs input,
+        .cert-mini-inputs select {
+            padding: 5px 8px;
+            background: #18181b;
+            border: 1px solid #52525b;
+            border-radius: 5px;
+            color: #fff;
+            font-size: 12px;
+        }
+
+        /* ======================================================
+           LAYOUT DO CERTIFICADO A4 PAISAGEM (841.89pt x 595.28pt)
+           Coordenadas 100% fiéis ao PDF oficial do Google Drive
+        ====================================================== */
+        .certificado {
+            width: 841.89pt;
+            height: 595.28pt;
+            background: #ffffff;
+            color: #222222;
+            position: relative;
+            box-shadow: 0 12px 36px rgba(0,0,0,0.6);
+            overflow: hidden;
+            font-family: 'Times New Roman', Times, serif;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+
+        /* Moldura Externa Preta (37.80*0.75 = 28.35pt) */
+        .borda-preta-ext {
+            position: absolute;
+            left: 28.35pt;
+            top: 28.35pt;
+            width: 785.20pt;
+            height: 538.58pt;
+            border: 2.25pt solid #1a1a1a;
+            pointer-events: none;
+        }
+
+        /* Moldura Interna Dourada (49.134*0.75 = 36.85pt) */
+        .borda-dourada-int {
+            position: absolute;
+            left: 36.85pt;
+            top: 36.85pt;
+            width: 768.19pt;
+            height: 521.57pt;
+            border: 1pt solid #c5a059;
+            pointer-events: none;
+        }
+
+        /* Im0: Logo Esquerdo Wil TKD */
+        .cert-logo-esq {
+            position: absolute;
+            left: 40.09pt;
+            top: 40.09pt;
+            width: 144.06pt;
+            height: 144.07pt;
             object-fit: contain;
         }
 
-        .header-center {
-            text-align: center;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-        }
-
-        .world-musa {
-            font-family: Arial, sans-serif;
-            font-size: 52px;
-            font-weight: 900;
-            letter-spacing: -2px;
-            color: #333;
-            margin-bottom: 5px;
-        }
-        
-        .taekwondo-brasil {
-            font-family: Arial, sans-serif;
-            font-size: 32px;
-            font-weight: 900;
-            letter-spacing: 1px;
-            color: #333;
-            display: flex;
-            align-items: center;
-            gap: 15px;
-        }
-        .brasil-badge {
-            background: #2a9d8f; /* Verde-azulado base, ajuste de imagem */
-            color: #fff;
-            padding: 2px 10px;
-            border-radius: 4px;
-            font-size: 26px;
-            letter-spacing: 0;
-            background: linear-gradient(to right, #009c3b 33%, #ffdf00 33%, #ffdf00 66%, #002776 66%); /* Cores do BR */
-            color: white;
-            text-shadow: 1px 1px 2px black;
-        }
-
-        .korean-subtitle {
-            margin-top: 15px;
-            font-size: 18px;
-            letter-spacing: 12px;
-            color: #333;
-        }
-
-        /* TÍTULO CERTIFICADO DE GUB */
-        .titulo-certificado {
-            font-family: 'Times New Roman', serif;
-            font-size: 38px;
-            font-weight: bold;
-            color: #b59b58; /* Dourado */
-            text-align: center;
-            letter-spacing: 4px;
-            margin: 15px 0 25px 0;
-        }
-
-        /* TEXTO CENTRAL */
-        .corpo-texto {
-            font-size: 19px;
-            line-height: 1.8;
-            text-align: justify;
-            width: 82%;
-            margin: 0 auto;
-            position: relative;
-            z-index: 2;
-        }
-        
-        .corpo-texto .linha-aluno {
-            display: inline-block;
-            min-width: 60%;
-            border-bottom: 1px solid #000;
-            text-align: center;
-            font-weight: bold;
-            font-size: 24px;
-            font-family: Arial, sans-serif;
-            font-style: italic;
-            padding: 0 10px;
-            line-height: 1.2;
-        }
-
-        .corpo-texto .linha-curta {
-            display: inline-block;
-            min-width: 40px;
-            border-bottom: 1px solid #000;
-            text-align: center;
-            font-weight: bold;
-            padding: 0 5px;
-            line-height: 1.2;
-        }
-
-        /* TEXTO COREANO VERTICAL DIREITO */
-        .korean-vertical {
+        /* Im3: Banner Central WORLD MUSA TAEKWONDO BRASIL */
+        .cert-banner-central {
             position: absolute;
-            right: 40px;
-            top: 50%;
-            transform: translateY(-50%);
-            font-size: 80px;
-            font-weight: bold;
-            line-height: 1.1;
-            text-align: center;
-            color: #000;
+            left: 193.88pt;
+            top: 34.15pt;
+            width: 457.12pt;
+            height: 116.71pt;
+            object-fit: contain;
         }
 
-        /* ASSINATURAS (3 Colunas) */
-        .assinaturas-container {
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-start;
-            width: 90%;
-            margin: 30px auto 0 auto;
-            position: relative;
-        }
-
-        .assinatura {
-            text-align: center;
-            font-size: 12px;
-            line-height: 1.3;
-            width: 32%;
-            position: relative;
-        }
-
-        .assinatura strong {
-            font-size: 13px;
-            display: block;
-            margin-bottom: 2px;
-        }
-
-        .assinatura-img-container {
+        /* Im4: Logo Direito W.M.T - BRASIL */
+        .cert-logo-dir {
             position: absolute;
-            top: -40px;
-            left: 50%;
-            transform: translateX(-50%);
+            left: 654.97pt;
+            top: 40.77pt;
+            width: 143.39pt;
+            height: 143.38pt;
+            object-fit: contain;
+        }
+
+        /* Subtítulo Coreano */
+        .cert-subtitulo-kr {
+            position: absolute;
+            top: 155.5pt;
+            left: 0;
             width: 100%;
-            height: 40px;
-            display: flex;
-            justify-content: center;
-            align-items: center;
+            text-align: center;
+            font-size: 18pt;
+            color: #222222;
+            letter-spacing: 3pt;
         }
-        .assinatura-carimbo-coreano {
+
+        /* Título Dourado CERTIFICADO DE GUB */
+        .cert-titulo-gub {
             position: absolute;
-            left: -20px;
-            top: -10px;
-            height: 50px;
-        }
-        .assinatura-caneta-azul {
-            height: 50px;
-            opacity: 0.8;
-            transform: rotate(-10deg);
-        }
-
-        /* DATA RODAPÉ */
-        .data-rodape {
-            position: absolute;
-            bottom: 20px;
-            right: 40px;
-            font-size: 13px;
-            font-style: italic;
-        }
-
-        /* BOTOES */
-        .acoes {
-            position: fixed;
-            bottom: 30px;
-            background: rgba(0,0,0,0.8);
-            padding: 15px 30px;
-            border-radius: 50px;
-            display: flex;
-            gap: 20px;
-            z-index: 1000;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
-        }
-
-        .btn {
-            background: #0a84ff;
-            color: #fff;
-            border: none;
-            padding: 10px 20px;
-            border-radius: 20px;
+            top: 192pt;
+            left: 0;
+            width: 100%;
+            text-align: center;
+            font-family: 'Times New Roman', Times, serif;
+            font-size: 34pt;
             font-weight: bold;
-            font-size: 16px;
-            cursor: pointer;
+            color: #c5a059;
+            letter-spacing: 3pt;
         }
-        .btn:hover { background: #006ae6; }
-        .btn-fechar { background: #3a3a3c; }
+
+        /* Im2: Caligrafia Vertical Coreana à Direita */
+        .cert-caligrafia-dir {
+            position: absolute;
+            left: 672.75pt;
+            top: 187.56pt;
+            width: 103.50pt;
+            height: 257.54pt;
+            object-fit: contain;
+        }
+
+        /* Corpo do Texto Central (x = 190.04pt a 651.80pt, largura = 461.76pt) */
+        .cert-corpo {
+            position: absolute;
+            left: 190.04pt;
+            top: 268.5pt;
+            width: 461.76pt;
+            font-family: 'Times New Roman', Times, serif;
+            font-size: 14.5pt;
+            color: #222222;
+            line-height: 21.4pt;
+        }
+
+        .cert-linha-texto {
+            width: 100%;
+            text-align: justify;
+            text-align-last: justify;
+            white-space: nowrap;
+            height: 21.4pt;
+            position: relative;
+        }
+
+        .cert-linha-final {
+            width: 100%;
+            text-align: left;
+            white-space: nowrap;
+            height: 21.4pt;
+            position: relative;
+        }
+
+        .cert-nome-sobreposto {
+            position: absolute;
+            left: 1.6pt;
+            bottom: 2.2pt;
+            font-weight: bold;
+            font-size: 16pt;
+            color: #222222;
+            letter-spacing: 0;
+            text-align: left;
+            text-align-last: left;
+        }
+
+        .cert-teste-wrapper {
+            display: inline-block;
+            position: relative;
+        }
+
+        .cert-teste-sobreposto {
+            position: absolute;
+            left: 0;
+            width: 100%;
+            bottom: 1.5pt;
+            text-align: center;
+            text-align-last: center;
+            font-weight: bold;
+            font-size: 15.5pt;
+            color: #222222;
+        }
+
+        .cert-media-wrapper {
+            display: inline-block;
+            position: relative;
+        }
+
+        .cert-media-sobreposta {
+            position: absolute;
+            left: 0;
+            width: 100%;
+            bottom: 1.5pt;
+            text-align: center;
+            font-weight: bold;
+            font-size: 14.5pt;
+            color: #222222;
+        }
+
+        /* ======================================================
+           ASSINATURAS ALINHADAS NA BASE (Y = 123.595pt do fundo)
+        ====================================================== */
+        .cert-assinatura-bloco {
+            position: absolute;
+            top: 461.5pt;
+            text-align: center;
+            color: #111111;
+            line-height: 12.8pt;
+        }
+
+        .cert-assinatura-bloco strong {
+            display: block;
+            font-size: 10pt;
+            font-weight: bold;
+            color: #111111;
+        }
+
+        .cert-assinatura-bloco span {
+            display: block;
+            font-size: 8.5pt;
+            color: #444444;
+        }
+
+        /* 1. Grão Mestre José Alberto dos Santos (Esquerda) */
+        .ass-gm {
+            left: 79.31pt;
+            width: 162.85pt;
+        }
+
+        /* Assinatura EMBAIXO do Grão Mestre José Alberto */
+        .cert-assinatura-gm {
+            position: absolute;
+            left: 114.73pt;
+            bottom: 47.00pt;
+            width: 92.00pt;
+            height: 46.00pt;
+            object-fit: contain;
+        }
+
+        /* 2. Mestre Fabricio Marchesini Fernandes (Centro) */
+        .ass-fabricio {
+            left: 337.16pt;
+            width: 167.68pt;
+        }
+
+        /* Carimbo Coreano EMBAIXO do Mestre Fabricio Marchesini */
+        .cert-carimbo-fabricio {
+            position: absolute;
+            left: 406.59pt;
+            bottom: 43.50pt;
+            width: 28.81pt;
+            height: 50.00pt;
+            object-fit: contain;
+        }
+
+        /* 3. Wiliam Elteto Longo (Direita) */
+        .ass-wiliam {
+            left: 599.84pt;
+            width: 89.70pt;
+        }
+
+        /* Assinatura Caneta Azul EMBAIXO de Wiliam Elteto Longo */
+        .cert-assinatura-wiliam {
+            position: absolute;
+            left: 599.57pt;
+            bottom: 50.00pt;
+            width: 90.24pt;
+            height: 48.00pt;
+            object-fit: contain;
+        }
+
+        /* Data no Rodapé Direito */
+        .cert-data-rodape {
+            position: absolute;
+            right: 46.89pt;
+            bottom: 40.5pt;
+            font-size: 11pt;
+            font-style: italic;
+            color: #333333;
+        }
 
         @media print {
-            body { background: transparent; padding: 0; }
-            .acoes { display: none !important; }
+            body { background: #fff; padding: 0; }
+            .painel-topo-cert,
+            .cert-mini-bar { display: none !important; }
+            #certificados-container { padding: 0; gap: 0; }
+            .cert-card-wrapper { gap: 0; page-break-after: always; }
             .certificado {
                 box-shadow: none;
                 margin: 0;
-                page-break-after: always;
             }
-            #certificados-container { gap: 0; }
             @page { size: A4 landscape; margin: 0; }
         }
-        
-        .loading {
-            color: white;
-            font-size: 24px;
-            margin-top: 100px;
-        }
     </style>
-    <!-- Google tag (gtag.js) -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-XQ0DXE9LJ9"></script>
-    <script>
-      window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
-      gtag('js', new Date());
-
-      gtag('config', 'G-XQ0DXE9LJ9');
-    </script>
 </head>
 <body>
 
-    <div class="acoes">
-        <button class="btn btn-fechar" onclick="window.close()">Voltar</button>
-        <button class="btn" onclick="window.print()">🖨️ Imprimir Agora</button>
+    <!-- ============================================================
+         BARRA DE CONTROLE E EXPORTAÇÃO VETORIAL (NÃO SAI NA IMPRESSÃO)
+    ============================================================ -->
+    <div class="painel-topo-cert">
+        <div class="topo-inner">
+            <div class="topo-header">
+                <div class="topo-titulo">
+                    <img src="public/assets/images/logo.png" alt="Logo" style="height: 30px; border-radius: 50%;">
+                    <div>WIL <span>TKD</span> — Emissor Oficial de Certificados de GUB</div>
+                </div>
+                <div class="topo-botoes">
+                    <button type="button" class="btn-cert btn-pdf-individual" id="btn_baixar_um_por_um" onclick="baixarPDFsUmPorUm()">
+                        📥 Baixar PDFs Um por Um
+                    </button>
+                    <button type="button" class="btn-cert btn-pdf-zip" id="btn_baixar_zip" onclick="baixarTodosEmZIP()">
+                        📦 Baixar Todos (.ZIP)
+                    </button>
+                    <button type="button" class="btn-cert btn-pdf-unico" id="btn_baixar_lote" onclick="baixarPDFUnicoLote()">
+                        📄 Baixar PDF Único (Todos)
+                    </button>
+                    <button type="button" class="btn-cert btn-print" onclick="window.print()">
+                        🖨️ Imprimir Agora
+                    </button>
+                    <a href="painel.html" class="btn-cert btn-fechar" onclick="if(window.opener){window.close();return false;}">
+                        ⬅ Voltar ao Painel
+                    </a>
+                </div>
+            </div>
+
+            <div class="topo-controles">
+                <div class="ctrl-grupo">
+                    <label for="ctrl_data_exame">Data do Exame (Rodapé)</label>
+                    <input type="date" id="ctrl_data_exame" onchange="aplicarDataGlobal()">
+                </div>
+
+                <div class="ctrl-grupo">
+                    <label for="ctrl_num_teste">Nº do Teste (Padrão)</label>
+                    <select id="ctrl_num_teste" onchange="aplicarTesteGlobal()">
+                        <option value="auto">Automático (Sequência da Faixa)</option>
+                        <option value="2º" selected>2º Teste (Exame Atual)</option>
+                        <option value="1º">1º Teste</option>
+                        <option value="3º">3º Teste</option>
+                        <option value="4º">4º Teste</option>
+                        <option value="5º">5º Teste</option>
+                        <option value="6º">6º Teste</option>
+                        <option value="">Em Branco (____)</option>
+                    </select>
+                </div>
+
+                <div class="ctrl-grupo">
+                    <label for="ctrl_modo_faixa">Graduação no Certificado</label>
+                    <select id="ctrl_modo_faixa" onchange="recalcularFaixasBanco()">
+                        <option value="proxima">Próxima Faixa (Promoção do Exame)</option>
+                        <option value="atual">Faixa Atual Registrada no Sistema</option>
+                    </select>
+                </div>
+
+                <div class="ctrl-grupo">
+                    <label for="ctrl_modo_media">Média Final (%)</label>
+                    <select id="ctrl_modo_media" onchange="aplicarMediaGlobal()">
+                        <option value="branco">Deixar em Branco (_____%)</option>
+                        <option value="banco">Preencher com Nota (se houver)</option>
+                    </select>
+                </div>
+            </div>
+        </div>
     </div>
 
+    <!-- Container onde os certificados são renderizados -->
     <div id="certificados-container">
-        <div class="loading">Gerando certificados, aguarde...</div>
+        <div style="color: #a1a1aa; font-size: 18px; margin-top: 80px;">Carregando certificados oficiais...</div>
     </div>
 
     <script>
@@ -310,171 +544,734 @@
         const SUPABASE_KEY = "sb_publishable_AXK9wUTEpz-rSdmXYn2SUA_u8O_u6P0";
         const _supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-        // Mapeamento de Faixa para GUB
-        const MAPA_GUB = {
-            'branca': 10,
-            'ponta amarela': 9,
-            'amarela': 8,
-            'ponta verde': 7,
-            'verde': 6,
-            'ponta azul': 5,
-            'azul': 4,
-            'ponta vermelha': 3,
-            'vermelha': 2,
-            'ponta preta': 1
-        };
-
-        // Meses em português
-        const MESES = [
+        const MESES_PT = [
             "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
             "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"
         ];
 
+        // ============================================================
+        // TABELA OFICIAL DE GUBs E NOMENCLATURA DO CERTIFICADO
+        // ============================================================
+        const CATALOGO_GUBS = [
+            { codigo: '9gub',   gubNum: '9º',  faixaTexto: 'Branca Ponta Amarela',   labelCompleto: '9º GUB (Faixa Branca Ponta Amarela)',   testeSeq: '1º' },
+            { codigo: '8gub',   gubNum: '8º',  faixaTexto: 'Amarela',                labelCompleto: '8º GUB (Faixa Amarela)',                testeSeq: '2º' },
+            { codigo: '7gub',   gubNum: '7º',  faixaTexto: 'Amarela Ponta Verde',    labelCompleto: '7º GUB (Faixa Amarela Ponta Verde)',    testeSeq: '3º' },
+            { codigo: '6gub',   gubNum: '6º',  faixaTexto: 'Verde',                  labelCompleto: '6º GUB (Faixa Verde)',                  testeSeq: '4º' },
+            { codigo: '5gub',   gubNum: '5º',  faixaTexto: 'Verde Ponta Azul',       labelCompleto: '5º GUB (Faixa Verde Ponta Azul)',       testeSeq: '5º' },
+            { codigo: '4gub',   gubNum: '4º',  faixaTexto: 'Azul',                   labelCompleto: '4º GUB (Faixa Azul)',                   testeSeq: '6º' },
+            { codigo: '3gub',   gubNum: '3º',  faixaTexto: 'Azul Ponta Vermelha',    labelCompleto: '3º GUB (Faixa Azul Ponta Vermelha)',    testeSeq: '7º' },
+            { codigo: '2gub',   gubNum: '2º',  faixaTexto: 'Vermelha',               labelCompleto: '2º GUB (Faixa Vermelha)',               testeSeq: '8º' },
+            { codigo: '1gub',   gubNum: '1º',  faixaTexto: 'Vermelha Ponta Preta',   labelCompleto: '1º GUB (Faixa Vermelha Ponta Preta)',   testeSeq: '9º' },
+            { codigo: '10gub',  gubNum: '10º', faixaTexto: 'Branca',                 labelCompleto: '10º GUB (Faixa Branca)',                testeSeq: '1º' },
+            { codigo: 'branco', gubNum: '__º', faixaTexto: '______________________', labelCompleto: 'Em Branco: __º GUB (Faixa ______________________)', testeSeq: '' }
+        ];
 
+        // Lista de certificados em memória para preview e exportação PDF vetorial
+        let listaCertificados = [];
+        let templatePdfBytesCache = null;
 
-        async function gerarCertificados() {
+        /**
+         * Resolve o objeto do CATALOGO_GUBS a partir do nome da faixa no banco ou texto livre.
+         * @param {string} faixaInput - Ex: 'Ponta Amarela', 'Amarela', '7º GUB (Faixa Amarela Ponta Verde)'
+         * @param {boolean} promoverParaProxima - Se true, retorna a PRÓXIMA faixa que o aluno vai conquistar no exame.
+         */
+        function resolverGubOficial(faixaInput, promoverParaProxima = false) {
+            const str = (faixaInput || '').trim().toLowerCase();
+
+            // Se já veio com código direto (ex: '8gub', '7gub')
+            const direto = CATALOGO_GUBS.find(g => g.codigo === str || g.labelCompleto.toLowerCase() === str);
+            if (direto && !promoverParaProxima) return direto;
+
+            // Mapa da faixa atual do banco -> código atual e código da próxima faixa (promoção)
+            let codigoAtual = '9gub';
+            if (str.includes('9') || str.includes('ponta amarela')) {
+                codigoAtual = '9gub';
+            } else if (str.includes('7') || str.includes('ponta verde')) {
+                codigoAtual = '7gub';
+            } else if (str.includes('8') || str === 'amarela' || str.includes('faixa amarela')) {
+                codigoAtual = '8gub';
+            } else if (str.includes('5') || str.includes('ponta azul')) {
+                codigoAtual = '5gub';
+            } else if (str.includes('6') || str === 'verde' || str.includes('faixa verde')) {
+                codigoAtual = '6gub';
+            } else if (str.includes('3') || str.includes('ponta vermelha')) {
+                codigoAtual = '3gub';
+            } else if (str.includes('4') || str === 'azul' || str.includes('faixa azul')) {
+                codigoAtual = '4gub';
+            } else if (str.includes('1º gub') || str.includes('1° gub') || str.includes('ponta preta')) {
+                codigoAtual = '1gub';
+            } else if (str.includes('2') || str === 'vermelha' || str.includes('faixa vermelha')) {
+                codigoAtual = '2gub';
+            } else if (str.includes('10') || str === 'branca' || str.includes('faixa branca')) {
+                codigoAtual = '10gub';
+            }
+
+            if (!promoverParaProxima) {
+                return CATALOGO_GUBS.find(g => g.codigo === codigoAtual) || CATALOGO_GUBS[0];
+            }
+
+            // Sequência de promoção de exame:
+            const MAPA_PROMOCAO = {
+                '10gub': '9gub', // Branca -> 9º GUB (Faixa Branca Ponta Amarela)
+                '9gub':  '8gub', // Ponta Amarela -> 8º GUB (Faixa Amarela)
+                '8gub':  '7gub', // Amarela -> 7º GUB (Faixa Amarela Ponta Verde)
+                '7gub':  '6gub', // Ponta Verde -> 6º GUB (Faixa Verde)
+                '6gub':  '5gub', // Verde -> 5º GUB (Faixa Verde Ponta Azul)
+                '5gub':  '4gub', // Ponta Azul -> 4º GUB (Faixa Azul)
+                '4gub':  '3gub', // Azul -> 3º GUB (Faixa Azul Ponta Vermelha)
+                '3gub':  '2gub', // Ponta Vermelha -> 2º GUB (Faixa Vermelha)
+                '2gub':  '1gub', // Vermelha -> 1º GUB (Faixa Vermelha Ponta Preta)
+                '1gub':  '1gub'
+            };
+
+            const proxCodigo = MAPA_PROMOCAO[codigoAtual] || '8gub';
+            return CATALOGO_GUBS.find(g => g.codigo === proxCodigo) || CATALOGO_GUBS[1];
+        }
+
+        function formatarDataExtenso(dataISO) {
+            if (!dataISO || dataISO === 'branco') {
+                return `____ de ____________ de ${new Date().getFullYear()}`;
+            }
+            const [ano, mes, dia] = dataISO.split('-').map(Number);
+            return `${dia} de ${MESES_PT[(mes || 1) - 1]} de ${ano}`;
+        }
+
+        function escaparHTML(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        // ============================================================
+        // INICIALIZAÇÃO: SUPORTA TANTO LOTE (localStorage) QUANTO IDs (?ids=...)
+        // ============================================================
+        async function inicializarPaginaCertificados() {
             const urlParams = new URLSearchParams(window.location.search);
-            const idsParam = urlParams.get('ids');
+            const modoLote  = urlParams.get('lote');
+            const idsParam  = urlParams.get('ids');
+            const emBranco  = urlParams.get('branco');
 
-            if (!idsParam) {
-                document.getElementById('certificados-container').innerHTML = '<div class="loading">Nenhum ID de aluno fornecido.</div>';
+            const hojeISO = new Date().toISOString().split('T')[0];
+            const inputData = document.getElementById('ctrl_data_exame');
+            if (inputData && !inputData.value && emBranco !== '1') inputData.value = hojeISO;
+
+            // Caso 1: Certificado em Branco (Nome, Teste, GUB, Faixa, Média e Data em branco para preenchimento manual)
+            if (emBranco === '1') {
+                document.getElementById('ctrl_num_teste').value = '';
+                document.getElementById('ctrl_modo_media').value = 'branco';
+                const gubBranco = CATALOGO_GUBS.find(g => g.codigo === 'branco') || CATALOGO_GUBS[0];
+                listaCertificados = [{
+                    id: 'branco',
+                    nome: '',
+                    numeroTeste: '',
+                    gubCodigo: gubBranco.codigo,
+                    gubNum: gubBranco.gubNum,
+                    faixaTexto: gubBranco.faixaTexto,
+                    media: '',
+                    dataISO: ''
+                }];
+                renderizarTodosCertificados();
                 return;
             }
 
-            const ids = idsParam.split(',').filter(id => id.trim() !== '');
-            const container = document.getElementById('certificados-container');
-            container.innerHTML = ''; 
-
-            const hoje = new Date(); // Usado só como fallback
-
-            for (const idAluno of ids) {
-                const { data: aluno } = await _supabase
-                    .from('alunos')
-                    .select('nome')
-                    .eq('id', idAluno)
-                    .single();
-
-                const { data: exames } = await _supabase
-                    .from('exames_notas')
-                    .select('nota, faixa_avaliada, nome_real_avaliador, data_exame')
-                    .eq('id_aluno', idAluno)
-                    .order('data_exame', { ascending: false })
-                    .limit(1);
-
-                if (aluno && exames && exames.length > 0) {
-                    const exame = exames[0];
-                    
-                    // Conta quantos exames o aluno fez até a data deste exame para saber qual é o "Xº teste"
-                    let numeroTeste = 1;
-                    const dataRef = exame.data_exame || new Date().toISOString();
-                    const { count } = await _supabase
-                        .from('exames_notas')
-                        .select('*', { count: 'exact', head: true })
-                        .eq('id_aluno', idAluno)
-                        .lte('data_exame', dataRef);
-                    if (count) numeroTeste = count;
-
-                    let novaFaixa = exame.faixa_avaliada;
-                    
-                    const { data: progresso } = await _supabase
-                        .from('progresso_tecnico')
-                        .select('faixa_atual')
-                        .eq('aluno_id', idAluno)
-                        .single();
-
-                    if (progresso && progresso.faixa_atual) {
-                        novaFaixa = progresso.faixa_atual.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ').replace('1º dan', '1º Dan');
+            // Caso 2: Veio do Gerador em Lote do Painel (via localStorage 'wtkd_lote_certificados')
+            if (modoLote === '1') {
+                const rawLote = localStorage.getItem('wtkd_lote_certificados');
+                if (rawLote) {
+                    try {
+                        const objLote = JSON.parse(rawLote);
+                        if (objLote.dataExame && inputData) {
+                            inputData.value = objLote.dataExame;
+                        }
+                        if (objLote.numTestePadrao !== undefined) {
+                            document.getElementById('ctrl_num_teste').value = objLote.numTestePadrao;
+                        }
+                        listaCertificados = (objLote.itens || []).map((item, idx) => {
+                            const gubObj = CATALOGO_GUBS.find(g => g.codigo === item.gubCodigo)
+                                || resolverGubOficial(item.gubTexto || item.faixa, false);
+                            return {
+                                id: item.id || `lote_${idx}`,
+                                nome: item.nome || '',
+                                faixaBanco: item.faixaBanco || '',
+                                numeroTeste: item.numeroTeste !== undefined ? item.numeroTeste : gubObj.testeSeq,
+                                gubCodigo: gubObj.codigo,
+                                gubNum: gubObj.gubNum,
+                                faixaTexto: gubObj.faixaTexto,
+                                media: item.media || '',
+                                dataISO: item.dataISO || objLote.dataExame || hojeISO
+                            };
+                        });
+                        renderizarTodosCertificados();
+                        return;
+                    } catch (e) {
+                        console.error('Erro ao ler lote de certificados:', e);
                     }
-                    
-                    const gub = MAPA_GUB[novaFaixa.toLowerCase()] || "X";
-                    
-                    // Tratamento para não deixar número quebrado se não quiser
-                    const notaFinal = Math.round(exame.nota);
-                    
-                    // Pega a data exata em que o exame foi gravado no banco de dados
-                    const dataRealDoExame = exame.data_exame ? new Date(exame.data_exame) : hoje;
-                    const dataExtenso = `${dataRealDoExame.getDate()} de ${MESES[dataRealDoExame.getMonth()]} de ${dataRealDoExame.getFullYear()}`;
-                    
-                    const cert = document.createElement('div');
-                    cert.className = 'certificado';
-                    cert.innerHTML = `
-                        <div class="moldura-dupla">
-                            <div class="moldura-interna">
-                                
-                                <!-- CABEÇALHO -->
-                                <div class="cabecalho">
-                                    <img src="public/assets/images/logo1.png" class="logo-esq" alt="Wil TKD Team" onerror="this.style.visibility='hidden'">
-                                    
-                                    <div class="header-center">
-                                        <div class="world-musa">WORLD MUSA</div>
-                                        <div class="taekwondo-brasil">TAEKWONDO <span class="brasil-badge">BRASIL</span></div>
-                                        <div class="korean-subtitle">태 권 도  마 르 케 시 니</div>
-                                    </div>
-
-                                    <img src="public/assets/images/musa.png" class="logo-dir" alt="WMT Brasil" onerror="this.style.visibility='hidden'">
-                                </div>
-
-                                <!-- TÍTULO -->
-                                <div class="titulo-certificado">CERTIFICADO DE GUB</div>
-
-                                <!-- TEXTO PRINCIPAL -->
-                                <div class="corpo-texto">
-                                    <p style="text-align: center; margin-bottom: 15px;">Conferimos o presente "CERTIFICADO DE GUB" ao(à) aluno(a)</p>
-                                    <p style="text-align: center; margin-bottom: 15px;">
-                                        <span class="linha-aluno">${aluno.nome}</span>, por
-                                    </p>
-                                    <p style="text-align: justify;">
-                                        sua aprovação no <span class="linha-curta">${numeroTeste}º</span> teste de promoção de faixa da academia 
-                                        Wil TaeKwonDo Tean Marchesini, realizado de acordo com os regulamentos da Liga de TaeKwonDo do Estado de São Paulo — LITESP, 
-                                        passando o titular, a partir desta data, ao grau de <strong>${gub}º GUB (Faixa ${novaFaixa})</strong> com média final de <span class="linha-curta">${notaFinal}</span>%.
-                                    </p>
-                                </div>
-
-                                <!-- TEXTO COREANO LATERAL DIREITO -->
-                                <div class="korean-vertical">태<br>권<br>도</div>
-
-                                <!-- ASSINATURAS -->
-                                <div class="assinaturas-container">
-                                    <div class="assinatura">
-                                        <strong>Grão Mestre José Alberto dos Santos</strong>
-                                        Presidente W.M.T.K.D. Brasil<br>
-                                        8º Dan
-                                    </div>
-                                    
-                                    <img src="public/assets/images/carimbo.png" style="position: absolute; left: 33%; top: 40px; transform: translateX(-50%); height: 70px; z-index: 10;" onerror="this.style.display='none'">
-
-                                    <div class="assinatura">
-                                        <strong>Mestre Fabricio Marchesini Fernandes</strong>
-                                        Sabonim 4º Dan<br>
-                                        CREF nº 042.659-G/SP
-                                    </div>
-                                    <div class="assinatura">
-                                        <strong>Wiliam Elteto Longo</strong>
-                                        Kyosanim 1º Dan<br>
-                                        <img src="public/assets/images/AssiWiliam.png" class="assinatura-caneta-azul" style="margin-top: 5px; display: block; margin-left: auto; margin-right: auto;" onerror="this.style.display='none'">
-                                    </div>
-                                </div>
-
-                                <!-- DATA (RODAPÉ) -->
-                                <div class="data-rodape">
-                                    São Bernardo do Campo, ${dataExtenso}.
-                                </div>
-
-                            </div>
-                        </div>
-                    `;
-                    container.appendChild(cert);
                 }
             }
 
-            if (container.children.length === 0) {
-                container.innerHTML = '<div class="loading">Nenhum exame encontrado para os IDs informados.</div>';
-            } else {
-                setTimeout(() => window.print(), 1200);
+            // Caso 3: Veio por ?ids=UUID1,UUID2 (Botão 🖨️ da Chamada ou da tela de Exame)
+            if (!idsParam) {
+                document.getElementById('certificados-container').innerHTML =
+                    '<div style="color:#a1a1aa;margin-top:80px;">Nenhum aluno selecionado. Volte ao painel para selecionar.</div>';
+                return;
+            }
+
+            const ids = idsParam.split(',').map(s => s.trim()).filter(Boolean);
+            const modoPromocao = urlParams.get('promocao') !== '0'; // Por padrão sugere a próxima faixa do exame
+            document.getElementById('ctrl_modo_faixa').value = modoPromocao ? 'proxima' : 'atual';
+
+            listaCertificados = [];
+
+            for (const idAluno of ids) {
+                const [{ data: aluno }, { data: progresso }, { data: exames }] = await Promise.all([
+                    _supabase.from('alunos').select('id, nome, faixa_inicial_cadastro').eq('id', idAluno).single(),
+                    _supabase.from('progresso_tecnico').select('faixa_atual').eq('aluno_id', idAluno).maybeSingle(),
+                    _supabase.from('exames_notas').select('nota, faixa_avaliada, data_exame').eq('id_aluno', idAluno).order('data_exame', { ascending: false }).limit(1)
+                ]);
+
+                if (!aluno) continue;
+
+                const faixaAtualBanco = (progresso && progresso.faixa_atual)
+                    ? progresso.faixa_atual
+                    : (aluno.faixa_inicial_cadastro || 'Branca');
+
+                const ultimoExame = (exames && exames.length > 0) ? exames[0] : null;
+                const gubObj = resolverGubOficial(faixaAtualBanco, modoPromocao);
+
+                const notaBanco = ultimoExame ? String(Math.round(ultimoExame.nota)) : '';
+                const dataExameISO = (ultimoExame && ultimoExame.data_exame)
+                    ? ultimoExame.data_exame.split('T')[0]
+                    : hojeISO;
+
+                if (notaBanco) {
+                    document.getElementById('ctrl_modo_media').value = 'banco';
+                }
+
+                listaCertificados.push({
+                    id: aluno.id,
+                    nome: aluno.nome,
+                    faixaBanco: faixaAtualBanco,
+                    numeroTeste: gubObj.testeSeq,
+                    gubCodigo: gubObj.codigo,
+                    gubNum: gubObj.gubNum,
+                    faixaTexto: gubObj.faixaTexto,
+                    mediaBanco: notaBanco,
+                    media: notaBanco, // No botão individual da lista já puxa completo se houver nota
+                    dataISO: dataExameISO
+                });
+            }
+
+            if (listaCertificados.length === 1 && listaCertificados[0].dataISO && inputData) {
+                inputData.value = listaCertificados[0].dataISO;
+            }
+
+            renderizarTodosCertificados();
+        }
+
+        // ============================================================
+        // RENDERIZAÇÃO NA TELA (100% FIEL AO MODELO DO GOOGLE DRIVE)
+        // ============================================================
+        function renderizarTodosCertificados() {
+            const container = document.getElementById('certificados-container');
+            container.innerHTML = '';
+
+            if (listaCertificados.length === 0) {
+                container.innerHTML = '<div style="color:#a1a1aa;margin-top:80px;">Nenhum certificado para exibir.</div>';
+                return;
+            }
+
+            listaCertificados.forEach((item, index) => {
+                const wrapper = document.createElement('div');
+                wrapper.className = 'cert-card-wrapper';
+
+                // Barra de edição rápida individual acima de cada certificado
+                const miniBar = document.createElement('div');
+                miniBar.className = 'cert-mini-bar';
+
+                const opcoesGubHTML = CATALOGO_GUBS.map(g =>
+                    `<option value="${g.codigo}" ${g.codigo === item.gubCodigo ? 'selected' : ''}>${g.labelCompleto}</option>`
+                ).join('');
+
+                miniBar.innerHTML = `
+                    <div class="cert-mini-inputs">
+                        <strong style="color:#ff9f0a;">#${index + 1}</strong>
+                        <input type="text" value="${escaparHTML(item.nome)}" placeholder="Nome em branco" style="width:210px;font-weight:bold;"
+                            oninput="atualizarCampoCert(${index}, 'nome', this.value)">
+                        <label style="color:#a1a1aa;font-size:11px;">Teste:</label>
+                        <input type="text" value="${escaparHTML(item.numeroTeste)}" placeholder="Ex: 2º" style="width:52px;text-align:center;"
+                            oninput="atualizarCampoCert(${index}, 'numeroTeste', this.value)">
+                        <label style="color:#a1a1aa;font-size:11px;">GUB / Faixa:</label>
+                        <select onchange="atualizarGubCert(${index}, this.value)">${opcoesGubHTML}</select>
+                        <label style="color:#a1a1aa;font-size:11px;">Média (%):</label>
+                        <input type="text" value="${escaparHTML(item.media)}" placeholder="Em branco" style="width:70px;text-align:center;"
+                            oninput="atualizarCampoCert(${index}, 'media', this.value)">
+                    </div>
+                    <button type="button" class="btn-cert btn-pdf-individual" style="padding:6px 12px;font-size:11.5px;"
+                        onclick="baixarPDFIndividual(${index})">
+                        📥 Baixar "${escaparHTML(item.nome || 'Certificado_Branco')}.pdf"
+                    </button>
+                `;
+
+                // Folha A4 do Certificado
+                const cert = document.createElement('div');
+                cert.className = 'certificado';
+                cert.id = `folha-cert-${index}`;
+                cert.innerHTML = montarHTMLFolhaCertificado(item);
+
+                wrapper.appendChild(miniBar);
+                wrapper.appendChild(cert);
+                container.appendChild(wrapper);
+            });
+        }
+
+        function montarHTMLFolhaCertificado(item) {
+            const dataExtenso = formatarDataExtenso(item.dataISO);
+            return `
+                <div class="borda-preta-ext"></div>
+                <div class="borda-dourada-int"></div>
+
+                <!-- Logos do Cabeçalho Oficial -->
+                <img src="public/assets/images/logo1.png" class="cert-logo-esq" alt="Wil TKD">
+                <img src="public/assets/images/header-world-musa.png" class="cert-banner-central" alt="World Musa Taekwondo Brasil">
+                <img src="public/assets/images/musa.png" class="cert-logo-dir" alt="WMT Brasil">
+
+                <div class="cert-subtitulo-kr">태 권 도 &nbsp; 마 르 케 시 니</div>
+                <div class="cert-titulo-gub">CERTIFICADO DE GUB</div>
+
+                <!-- Caligrafia Coreana Lateral -->
+                <img src="public/assets/images/caligrafia-tkd.png" class="cert-caligrafia-dir" alt="Taekwondo">
+
+                <!-- Corpo de Texto Justificado Idêntico ao PDF do Google Drive -->
+                <div class="cert-corpo">
+                    <div class="cert-linha-texto">
+                        <span>Conferimos</span> <span>o</span> <span>presente</span> <span>"CERTIFICADO</span> <span>DE</span> <span>GUB"</span> <span>ao(à)</span> <span>aluno(a)</span>
+                    </div>
+                    <div class="cert-linha-texto">
+                        <span class="cert-nome-sobreposto">${escaparHTML(item.nome)}</span>
+                        <span>__________________________________________________________,</span> <span>por</span>
+                    </div>
+                    <div class="cert-linha-texto">
+                        <span>sua</span> <span>aprovação</span>
+                        <span>no<span class="cert-teste-wrapper">____<span class="cert-teste-sobreposto">${escaparHTML(item.numeroTeste)}</span></span>teste</span>
+                        <span>de</span> <span>promoção</span> <span>de</span> <span>faixa</span> <span>da</span> <span>academia</span>
+                    </div>
+                    <div class="cert-linha-texto">
+                        <span>Wil</span> <span>TaeKwonDo</span> <span>Tean</span> <span>Marchesini,</span> <span>realizado</span> <span>de</span> <span>acordo</span> <span>com</span> <span>os</span>
+                    </div>
+                    <div class="cert-linha-texto">
+                        <span>regulamentos</span> <span>da</span> <span>Liga</span> <span>de</span> <span>TaeKwonDo</span> <span>do</span> <span>Estado</span> <span>de</span> <span>São</span> <span>Paulo</span> <span>—</span>
+                    </div>
+                    <div class="cert-linha-texto">
+                        <span>LITESP,</span> <span>passando</span> <span>o</span> <span>titular,</span> <span>a</span> <span>partir</span> <span>desta</span> <span>data,</span> <span>ao</span> <span>grau</span> <span>de</span>
+                        <strong>${escaparHTML(item.gubNum)}</strong> <strong>GUB</strong> <strong>(Faixa</strong>
+                    </div>
+                    <div class="cert-linha-final">
+                        <strong>${escaparHTML(item.faixaTexto)})</strong> com média final de <span class="cert-media-wrapper">_____<span class="cert-media-sobreposta">${escaparHTML(item.media)}</span></span>%.
+                    </div>
+                </div>
+
+                <!-- 1. Grão Mestre José Alberto dos Santos + Assinatura Embaixo -->
+                <div class="cert-assinatura-bloco ass-gm">
+                    <strong>Grão Mestre José Alberto dos Santos</strong>
+                    <span>Presidente W.M.T.K.D. Brasil</span>
+                    <span>8º Dan</span>
+                </div>
+                <img src="public/assets/images/AssiJoseAlberto.png" class="cert-assinatura-gm" alt="Assinatura Grão Mestre José Alberto">
+
+                <!-- 2. Mestre Fabricio Marchesini Fernandes + Carimbo Coreano Embaixo (Centro) -->
+                <div class="cert-assinatura-bloco ass-fabricio">
+                    <strong>Mestre Fabricio Marchesini Fernandes</strong>
+                    <span>Sabonim 4º Dan</span>
+                    <span>CREF nº 042.659-G/SP</span>
+                </div>
+                <img src="public/assets/images/carimbo.png" class="cert-carimbo-fabricio" alt="Carimbo Mestre Fabricio">
+
+                <!-- 3. Wiliam Elteto Longo + Assinatura Embaixo (Direita) -->
+                <div class="cert-assinatura-bloco ass-wiliam">
+                    <strong>Wiliam Elteto Longo</strong>
+                    <span>Kyosanim 1º Dan</span>
+                </div>
+                <img src="public/assets/images/AssiWiliam.png" class="cert-assinatura-wiliam" alt="Assinatura Wiliam">
+
+                <!-- Data no Rodapé Direito -->
+                <div class="cert-data-rodape">
+                    São Bernardo do Campo, ${escaparHTML(dataExtenso)}.
+                </div>
+            `;
+        }
+
+        function atualizarFolhaDOM(index) {
+            const folha = document.getElementById(`folha-cert-${index}`);
+            if (folha && listaCertificados[index]) {
+                folha.innerHTML = montarHTMLFolhaCertificado(listaCertificados[index]);
             }
         }
 
-        gerarCertificados();
+        function atualizarCampoCert(index, campo, valor) {
+            if (!listaCertificados[index]) return;
+            listaCertificados[index][campo] = valor;
+            atualizarFolhaDOM(index);
+        }
+
+        function atualizarGubCert(index, novoCodigo) {
+            const gubObj = CATALOGO_GUBS.find(g => g.codigo === novoCodigo);
+            if (!gubObj || !listaCertificados[index]) return;
+            listaCertificados[index].gubCodigo  = gubObj.codigo;
+            listaCertificados[index].gubNum     = gubObj.gubNum;
+            listaCertificados[index].faixaTexto = gubObj.faixaTexto;
+            if (document.getElementById('ctrl_num_teste').value === 'auto') {
+                listaCertificados[index].numeroTeste = gubObj.testeSeq;
+            }
+            renderizarTodosCertificados();
+        }
+
+        function aplicarDataGlobal() {
+            const novaData = document.getElementById('ctrl_data_exame').value;
+            if (!novaData) return;
+            listaCertificados.forEach((c, i) => {
+                c.dataISO = novaData;
+                atualizarFolhaDOM(i);
+            });
+        }
+
+        function aplicarTesteGlobal() {
+            const val = document.getElementById('ctrl_num_teste').value;
+            listaCertificados.forEach(c => {
+                if (val === 'auto') {
+                    const gubObj = CATALOGO_GUBS.find(g => g.codigo === c.gubCodigo);
+                    c.numeroTeste = gubObj ? gubObj.testeSeq : '2º';
+                } else {
+                    c.numeroTeste = val;
+                }
+            });
+            renderizarTodosCertificados();
+        }
+
+        function recalcularFaixasBanco() {
+            const modo = document.getElementById('ctrl_modo_faixa').value;
+            const promover = (modo === 'proxima');
+            const testeMode = document.getElementById('ctrl_num_teste').value;
+
+            listaCertificados.forEach(c => {
+                if (c.faixaBanco) {
+                    const gubObj = resolverGubOficial(c.faixaBanco, promover);
+                    c.gubCodigo  = gubObj.codigo;
+                    c.gubNum     = gubObj.gubNum;
+                    c.faixaTexto = gubObj.faixaTexto;
+                    if (testeMode === 'auto') {
+                        c.numeroTeste = gubObj.testeSeq;
+                    }
+                }
+            });
+            renderizarTodosCertificados();
+        }
+
+        function aplicarMediaGlobal() {
+            const modo = document.getElementById('ctrl_modo_media').value;
+            listaCertificados.forEach(c => {
+                c.media = (modo === 'banco' && c.mediaBanco) ? c.mediaBanco : '';
+            });
+            renderizarTodosCertificados();
+        }
+
+        // ============================================================
+        // MOTOR DE GERAÇÃO DE PDF VETORIAL (pdf-lib + template original)
+        // Gera arquivos PDF 100% idênticos aos do Google Drive!
+        // ============================================================
+        async function obterTemplateBaseBytes() {
+            if (templatePdfBytesCache) return templatePdfBytesCache;
+            if (window.WTKD_CERT_TEMPLATE_BASE64) {
+                const binStr = atob(window.WTKD_CERT_TEMPLATE_BASE64);
+                const len = binStr.length;
+                const bytes = new Uint8Array(len);
+                for (let i = 0; i < len; i++) {
+                    bytes[i] = binStr.charCodeAt(i);
+                }
+                templatePdfBytesCache = bytes.buffer;
+                return templatePdfBytesCache;
+            }
+            const resp = await fetch('public/assets/certificado_template_base.pdf');
+            if (!resp.ok) throw new Error('Falha ao carregar certificado_template_base.pdf');
+            templatePdfBytesCache = await resp.arrayBuffer();
+            return templatePdfBytesCache;
+        }
+
+        /**
+         * Preenche uma página vetorial do template oficial com os dados de 1 aluno.
+         */
+        async function desenharDadosNaPaginaPDF(pdfDoc, page, item) {
+            const fontRegular = await pdfDoc.embedFont(PDFLib.StandardFonts.TimesRoman);
+            const fontBold    = await pdfDoc.embedFont(PDFLib.StandardFonts.TimesRomanBold);
+            const fontItalic  = await pdfDoc.embedFont(PDFLib.StandardFonts.TimesRomanItalic);
+
+            const corTexto = PDFLib.rgb(0.133, 0.133, 0.133);
+            const corData  = PDFLib.rgb(0.2, 0.2, 0.2);
+
+            // 1. Nome do Aluno sobre a linha (x = 191.632, y = 291.579)
+            if (item.nome && item.nome.trim() !== '') {
+                page.drawText(item.nome.trim(), {
+                    x: 191.632,
+                    y: 291.579,
+                    size: 16,
+                    font: fontBold,
+                    color: corTexto
+                });
+            }
+
+            // 2. Número do Teste sobre "no____teste" (centro x = 334.272, y = 266.735)
+            if (item.numeroTeste && item.numeroTeste.trim() !== '') {
+                const txtTeste = item.numeroTeste.trim();
+                const wTeste = fontBold.widthOfTextAtSize(txtTeste, 15.5);
+                page.drawText(txtTeste, {
+                    x: 334.272 - (wTeste / 2),
+                    y: 266.735,
+                    size: 15.5,
+                    font: fontBold,
+                    color: corTexto
+                });
+            }
+
+            // 3. Final da Linha 6: "<N>º GUB (Faixa" justificado entre x = 555.054 e x = 651.80, y = 201.622
+            const yLinha6 = 201.622;
+            const xIniL6  = 555.054;
+            const xFimL6  = 651.80;
+            const wGubNum = fontBold.widthOfTextAtSize(item.gubNum, 14.5);
+            const wGubLbl = fontBold.widthOfTextAtSize('GUB', 14.5);
+            const wFaixaA = fontBold.widthOfTextAtSize('(Faixa', 14.5);
+            const espacoL6 = ((xFimL6 - xIniL6) - (wGubNum + wGubLbl + wFaixaA)) / 2;
+
+            page.drawText(item.gubNum, {
+                x: xIniL6,
+                y: yLinha6,
+                size: 14.5,
+                font: fontBold,
+                color: corTexto
+            });
+            page.drawText('GUB', {
+                x: xIniL6 + wGubNum + espacoL6,
+                y: yLinha6,
+                size: 14.5,
+                font: fontBold,
+                color: corTexto
+            });
+            page.drawText('(Faixa', {
+                x: xFimL6 - wFaixaA,
+                y: yLinha6,
+                size: 14.5,
+                font: fontBold,
+                color: corTexto
+            });
+
+            // 4. Linha 7: "<Cor da Faixa>) com média final de _____%. " em x = 190.037, y = 180.222
+            const yLinha7 = 180.222;
+            let cursorX = 190.037;
+
+            const txtFaixaFecha = `${item.faixaTexto})`;
+            page.drawText(txtFaixaFecha, {
+                x: cursorX,
+                y: yLinha7,
+                size: 14.5,
+                font: fontBold,
+                color: corTexto
+            });
+            cursorX += fontBold.widthOfTextAtSize(txtFaixaFecha, 14.5);
+
+            const txtComMedia = ' com média final de ';
+            page.drawText(txtComMedia, {
+                x: cursorX,
+                y: yLinha7,
+                size: 14.5,
+                font: fontRegular,
+                color: corTexto
+            });
+            cursorX += fontRegular.widthOfTextAtSize(txtComMedia, 14.5);
+
+            const txtTracoMedia = '_____';
+            const wTracoMedia = fontRegular.widthOfTextAtSize(txtTracoMedia, 14.5);
+            page.drawText(txtTracoMedia, {
+                x: cursorX,
+                y: yLinha7,
+                size: 14.5,
+                font: fontRegular,
+                color: corTexto
+            });
+
+            if (item.media && String(item.media).trim() !== '') {
+                const txtNota = String(item.media).trim();
+                const wNota = fontBold.widthOfTextAtSize(txtNota, 14.5);
+                page.drawText(txtNota, {
+                    x: cursorX + (wTracoMedia / 2) - (wNota / 2),
+                    y: yLinha7 + 1.2,
+                    size: 14.5,
+                    font: fontBold,
+                    color: corTexto
+                });
+            }
+            cursorX += wTracoMedia;
+
+            page.drawText('%.', {
+                x: cursorX,
+                y: yLinha7,
+                size: 14.5,
+                font: fontRegular,
+                color: corTexto
+            });
+
+            // 5. Data no Rodapé Direito (y = 42.065, alinhado à direita em x = 795.0)
+            const txtDataRodape = `São Bernardo do Campo, ${formatarDataExtenso(item.dataISO)}.`;
+            const wDataRodape = fontItalic.widthOfTextAtSize(txtDataRodape, 11);
+            page.drawText(txtDataRodape, {
+                x: 795.0 - wDataRodape,
+                y: 42.065,
+                size: 11,
+                font: fontItalic,
+                color: corData
+            });
+        }
+
+        /**
+         * Gera os bytes do PDF vetorial de 1 certificado individual.
+         */
+        async function gerarBytesPDFIndividual(item) {
+            const baseBytes = await obterTemplateBaseBytes();
+            const pdfDoc = await PDFLib.PDFDocument.load(baseBytes);
+            const page = pdfDoc.getPages()[0];
+            await desenharDadosNaPaginaPDF(pdfDoc, page, item);
+            return await pdfDoc.save();
+        }
+
+        function dispararDownloadBlob(bytes, nomeArquivo) {
+            const blob = new Blob([bytes], { type: 'application/pdf' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = nomeArquivo;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 3000);
+        }
+
+        /**
+         * Baixa 1 certificado em PDF vetorial com o nome do aluno (ex: "Agnes Souza Costa.pdf").
+         */
+        async function baixarPDFIndividual(index) {
+            const item = listaCertificados[index];
+            if (!item) return;
+            try {
+                const pdfBytes = await gerarBytesPDFIndividual(item);
+                const nomeArq = (item.nome && item.nome.trim() !== '')
+                    ? `${item.nome.trim()}.pdf`
+                    : `certificado_Wtkd_Branco_3_Assinaturas.pdf`;
+                dispararDownloadBlob(pdfBytes, nomeArq);
+            } catch (err) {
+                console.error('Erro ao gerar PDF individual:', err);
+                alert('Erro ao gerar PDF: ' + err.message);
+            }
+        }
+
+        /**
+         * Baixa os certificados um por um (arquivos .pdf separados com o nome de cada aluno).
+         */
+        async function baixarPDFsUmPorUm() {
+            if (listaCertificados.length === 0) return;
+            const btn = document.getElementById('btn_baixar_um_por_um');
+            const txtOrig = btn.innerHTML;
+            btn.disabled = true;
+
+            try {
+                for (let i = 0; i < listaCertificados.length; i++) {
+                    btn.innerHTML = `⏳ Gerando ${i + 1}/${listaCertificados.length}...`;
+                    await baixarPDFIndividual(i);
+                    await new Promise(r => setTimeout(r, 350));
+                }
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = txtOrig;
+            }
+        }
+
+        /**
+         * Gera todos os PDFs individuais ("Nome do Aluno.pdf") e baixa em um pacote .ZIP!
+         */
+        async function baixarTodosEmZIP() {
+            if (listaCertificados.length === 0) return;
+            const btn = document.getElementById('btn_baixar_zip');
+            const txtOrig = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '⏳ Montando .ZIP...';
+
+            try {
+                const zip = new JSZip();
+                const nomesUsados = new Set();
+
+                for (let i = 0; i < listaCertificados.length; i++) {
+                    const item = listaCertificados[i];
+                    const pdfBytes = await gerarBytesPDFIndividual(item);
+                    let nomeBase = (item.nome && item.nome.trim() !== '')
+                        ? item.nome.trim()
+                        : `Certificado_Em_Branco_${i + 1}`;
+                    if (nomesUsados.has(nomeBase)) {
+                        nomeBase = `${nomeBase} (${i + 1})`;
+                    }
+                    nomesUsados.add(nomeBase);
+                    zip.file(`${nomeBase}.pdf`, pdfBytes);
+                }
+
+                const zipBlob = await zip.generateAsync({ type: 'blob' });
+                const dataRef = document.getElementById('ctrl_data_exame').value || 'Exame';
+                const url = URL.createObjectURL(zipBlob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `Certificados_WTKD_${dataRef}.zip`;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 3000);
+            } catch (err) {
+                console.error('Erro ao gerar ZIP:', err);
+                alert('Erro ao gerar pacote ZIP: ' + err.message);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = txtOrig;
+            }
+        }
+
+        /**
+         * Gera um único arquivo PDF com todas as páginas (1 certificado por página) para impressão em lote.
+         */
+        async function baixarPDFUnicoLote() {
+            if (listaCertificados.length === 0) return;
+            const btn = document.getElementById('btn_baixar_lote');
+            const txtOrig = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '⏳ Gerando PDF Único...';
+
+            try {
+                const pdfFinal = await PDFLib.PDFDocument.create();
+
+                for (let i = 0; i < listaCertificados.length; i++) {
+                    const bytesIndiv = await gerarBytesPDFIndividual(listaCertificados[i]);
+                    const docIndiv = await PDFLib.PDFDocument.load(bytesIndiv);
+                    const [paginaCopiada] = await pdfFinal.copyPages(docIndiv, [0]);
+                    pdfFinal.addPage(paginaCopiada);
+                }
+
+                const finalBytes = await pdfFinal.save();
+                const dataRef = document.getElementById('ctrl_data_exame').value || 'Lote';
+                dispararDownloadBlob(finalBytes, `Certificados_Lote_Unico_WTKD_${dataRef}.pdf`);
+            } catch (err) {
+                console.error('Erro ao gerar PDF único:', err);
+                alert('Erro ao gerar PDF único: ' + err.message);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = txtOrig;
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', inicializarPaginaCertificados);
     </script>
 </body>
 </html>

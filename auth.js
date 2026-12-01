@@ -108,13 +108,14 @@ function aplicarRegrasDeMenu() {
 
     const navChamada = document.getElementById('nav-chamada');
     const navRelatorio = document.getElementById('nav-relatorio');
+    const navCertificados = document.getElementById('nav-certificados');
     const navMatricula = document.getElementById('nav-matricula');
     const navExame = document.getElementById('nav-exame');
     const navBlog = document.getElementById('nav-blog');
 
     // Regras para não-Master
     if (!isM) {
-        // Esconde Chamada e Relatório (Navegação inferior/superior)
+        // Esconde Chamada, Relatório e Certificados (Navegação inferior/superior)
         if (navChamada) {
             navChamada.style.display = 'none';
             // Se a pessoa está no painel, força abrir a aba matrícula
@@ -124,6 +125,9 @@ function aplicarRegrasDeMenu() {
         }
         if (navRelatorio) {
             navRelatorio.style.display = 'none';
+        }
+        if (navCertificados) {
+            navCertificados.style.display = 'none';
         }
     }
 
@@ -142,6 +146,7 @@ function aplicarRegrasDeMenu() {
         if (navMatricula) navMatricula.style.display = 'none';
         if (navChamada) navChamada.style.display = 'none';
         if (navRelatorio) navRelatorio.style.display = 'none';
+        if (navCertificados) navCertificados.style.display = 'none';
     }
 }
 
