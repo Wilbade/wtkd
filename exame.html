@@ -964,13 +964,25 @@
                 }
                 
                 if (proximaFaixa !== item.faixa_avaliada) {
+                    const { data: progAnt } = await _supabase
+                        .from('progresso_tecnico')
+                        .select('horas_acumuladas, observacoes_treino')
+                        .eq('aluno_id', item.id_aluno)
+                        .maybeSingle();
+
+                    const hojeBR = new Date().toLocaleDateString('pt-BR');
+                    const horasAnt = progAnt ? (progAnt.horas_acumuladas || 0) : 0;
+                    const linhaArq = `[${hojeBR}] Exame de Faixa: ${item.faixa_avaliada} → ${proximaFaixa} | Horas arquivadas: ${horasAnt}h (Nota: ${Math.round(item.nota)}%)`;
+                    const histAnt  = (progAnt && progAnt.observacoes_treino) ? progAnt.observacoes_treino.trim() : '';
+                    const novoHist = histAnt ? `${histAnt}\n${linhaArq}` : linhaArq;
 
                     const { error: errUpdate } = await _supabase
                         .from('progresso_tecnico')
                         .update({ 
                             faixa_atual: proximaFaixa, 
                             horas_acumuladas: 0,
-                            data_ultima_graduacao: new Date().toISOString().split('T')[0]
+                            data_ultima_graduacao: new Date().toISOString().split('T')[0],
+                            observacoes_treino: novoHist
                         })
                         .eq('aluno_id', item.id_aluno);
 
@@ -1633,13 +1645,25 @@
                 }
 
                 if (proximaFaixa !== item.faixa_avaliada) {
+                    const { data: progAnt } = await _supabase
+                        .from('progresso_tecnico')
+                        .select('horas_acumuladas, observacoes_treino')
+                        .eq('aluno_id', item.id_aluno)
+                        .maybeSingle();
+
+                    const hojeBR = new Date().toLocaleDateString('pt-BR');
+                    const horasAnt = progAnt ? (progAnt.horas_acumuladas || 0) : 0;
+                    const linhaArq = `[${hojeBR}] Exame de Faixa: ${item.faixa_avaliada} → ${proximaFaixa} | Horas arquivadas: ${horasAnt}h (Nota: ${Math.round(item.nota)}%)`;
+                    const histAnt  = (progAnt && progAnt.observacoes_treino) ? progAnt.observacoes_treino.trim() : '';
+                    const novoHist = histAnt ? `${histAnt}\n${linhaArq}` : linhaArq;
 
                     const { error: errUpdate } = await _supabase
                         .from('progresso_tecnico')
                         .update({ 
                             faixa_atual: proximaFaixa, 
                             horas_acumuladas: 0,
-                            data_ultima_graduacao: new Date().toISOString().split('T')[0]
+                            data_ultima_graduacao: new Date().toISOString().split('T')[0],
+                            observacoes_treino: novoHist
                         })
                         .eq('aluno_id', item.id_aluno);
 

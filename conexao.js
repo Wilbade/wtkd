@@ -140,10 +140,55 @@ async function cadastrarAluno(event) {
     };
 
     let resposta;
+    let msgExtraFaixa = '';
 
     if (idEdicao) {
         console.log("✏️ UPDATE para ID:", idEdicao);
         resposta = await supabaseClient.from('alunos').update(dadosAluno).eq('id', idEdicao);
+
+        // Verifica se a Graduação Atual foi alterada manualmente na edição
+        const faixaAtualOrig = document.getElementById('faixa_atual_original')?.value.trim() || '';
+        const faixaAtualNova = document.getElementById('faixa_atual_edicao')?.value.trim() || '';
+
+        if (!resposta.error && faixaAtualNova && faixaAtualOrig && faixaAtualNova !== faixaAtualOrig) {
+            const { data: progAtual } = await supabaseClient
+                .from('progresso_tecnico')
+                .select('id, faixa_atual, horas_acumuladas, presencas_total, observacoes_treino')
+                .eq('aluno_id', idEdicao)
+                .maybeSingle();
+
+            const hojeISO = new Date().toISOString().split('T')[0];
+            const hojeBR  = new Date().toLocaleDateString('pt-BR');
+            const horasAnteriores = progAtual ? (progAtual.horas_acumuladas || 0) : 0;
+            const linhaArquivo = `[${hojeBR}] Mudança de faixa: ${faixaAtualOrig} → ${faixaAtualNova} | Horas arquivadas: ${horasAnteriores}h`;
+            const historicoAnterior = (progAtual && progAtual.observacoes_treino) ? progAtual.observacoes_treino.trim() : '';
+            const novoHistorico = historicoAnterior ? `${historicoAnterior}\n${linhaArquivo}` : linhaArquivo;
+
+            if (progAtual) {
+                await supabaseClient
+                    .from('progresso_tecnico')
+                    .update({
+                        faixa_atual: faixaAtualNova,
+                        horas_acumuladas: 0,
+                        data_ultima_graduacao: hojeISO,
+                        observacoes_treino: novoHistorico
+                    })
+                    .eq('aluno_id', idEdicao);
+            } else {
+                await supabaseClient
+                    .from('progresso_tecnico')
+                    .insert([{
+                        aluno_id: idEdicao,
+                        faixa_atual: faixaAtualNova,
+                        horas_acumuladas: 0,
+                        presencas_total: horasAnteriores,
+                        data_ultima_graduacao: hojeISO,
+                        observacoes_treino: novoHistorico
+                    }]);
+            }
+
+            msgExtraFaixa = ` Faixa alterada para ${faixaAtualNova} (${horasAnteriores}h arquivadas e contador zerado).`;
+        }
     } else {
         console.log("➕ INSERT novo aluno");
         resposta = await supabaseClient.from('alunos').insert([dadosAluno]);
@@ -154,13 +199,24 @@ async function cadastrarAluno(event) {
         exibirToast(`Erro ao salvar: ${resposta.error.message}`, 'erro', 6000);
     } else {
         exibirToast(
-            idEdicao ? 'Cadastro atualizado com sucesso!' : 'Aluno cadastrado com sucesso!',
-            'sucesso'
+            idEdicao
+                ? `Cadastro atualizado com sucesso!${msgExtraFaixa}`
+                : 'Aluno cadastrado com sucesso!',
+            'sucesso',
+            msgExtraFaixa ? 5500 : 3500
         );
+
+        // Invalida caches de relatórios e certificados
+        relatorioCacheCarregado = false;
+        abaCertInicializada = false;
 
         // Reseta o formulário e o campo de controle de modo
         document.getElementById('formAluno').reset();
         document.getElementById('aluno_id_edicao').value = '';
+        const elFaixaOrig = document.getElementById('faixa_atual_original');
+        if (elFaixaOrig) elFaixaOrig.value = '';
+        const blocoFaixaAtual = document.getElementById('bloco_faixa_atual_edicao');
+        if (blocoFaixaAtual) blocoFaixaAtual.style.display = 'none';
 
         if (btnSubmit) btnSubmit.textContent = 'Gravar Aluno';
 
@@ -202,6 +258,19 @@ async function cadastrarAluno(event) {
  *
  * @param {DOMStringMap} ds - dataset do elemento com [data-action="editar"]
  */
+function iniciarNovoCadastro() {
+    const form = document.getElementById('formAluno');
+    if (form) form.reset();
+    const idEd = document.getElementById('aluno_id_edicao');
+    if (idEd) idEd.value = '';
+    const fOrig = document.getElementById('faixa_atual_original');
+    if (fOrig) fOrig.value = '';
+    const bloco = document.getElementById('bloco_faixa_atual_edicao');
+    if (bloco) bloco.style.display = 'none';
+    const btnSubmit = document.querySelector('.btn-submit-cadastro');
+    if (btnSubmit) btnSubmit.textContent = 'Gravar Aluno';
+}
+
 function prepararEdicao(ds) {
     // Injeta o ID no campo oculto — ativa modo EDIÇÃO em cadastrarAluno()
     document.getElementById('aluno_id_edicao').value  = ds.id   || '';
@@ -214,6 +283,31 @@ function prepararEdicao(ds) {
     document.getElementById('tamanho_dobok').value = (ds.dobok && ds.dobok !== 'null') ? ds.dobok : '';
     document.getElementById('tamanho_faixa').value = (ds.faixa && ds.faixa !== 'null') ? ds.faixa : '';
     document.getElementById('observacoes').value   = (ds.obs   && ds.obs   !== 'null') ? ds.obs   : '';
+
+    // Preenche e exibe o bloco de Graduação Atual + Histórico de Horas Arquivadas
+    const blocoFaixaAtual = document.getElementById('bloco_faixa_atual_edicao');
+    const selFaixaAtual   = document.getElementById('faixa_atual_edicao');
+    const inpFaixaOrig    = document.getElementById('faixa_atual_original');
+    const boxHist         = document.getElementById('box_historico_horas_arquivadas');
+
+    const faixaAtualVal = ds.faixaatual || ds.faixainicial || 'Branca';
+    if (selFaixaAtual) selFaixaAtual.value = faixaAtualVal;
+    if (inpFaixaOrig)  inpFaixaOrig.value  = faixaAtualVal;
+    if (blocoFaixaAtual) blocoFaixaAtual.style.display = 'flex';
+
+    if (boxHist) {
+        const obsTreino = (ds.obstreino && ds.obstreino !== 'null') ? ds.obstreino.trim() : '';
+        const horasAtuais = ds.horasacumuladas || '0';
+        const presTotal   = ds.presencastotal || horasAtuais;
+        const linhasHist  = [
+            `📊 Horas na faixa atual (${faixaAtualVal}): ${horasAtuais}h / 48h  •  Total geral de treinos: ${presTotal}h`
+        ];
+        if (obsTreino) {
+            linhasHist.push(`📦 Histórico de horas arquivadas:\n${obsTreino}`);
+        }
+        boxHist.textContent = linhasHist.join('\n');
+        boxHist.style.display = 'block';
+    }
 
     // Altera o label do botão para indicar modo de alteração
     const btnSubmit = document.querySelector('.btn-submit-cadastro');
@@ -234,26 +328,15 @@ function prepararEdicao(ds) {
 /**
  * Calcula a carga horária mínima de treinos para o aluno ser considerado APTO.
  *
- * REGRA:
- *   - Ponta Preta: sempre 104h (independente de idade)
- *   - Crianças (4–10 anos): metas reduzidas nas faixas iniciais
- *   - Adultos/Jovens (>10 anos): metas progressivas por faixa
+ * REGRA PADRÃO DO DOJANG:
+ *   - Todas as faixas e idades: mínimo de 48 horas (~6 meses com 2 aulas/semana).
  *
  * @param {number} idade  - Idade em anos completos
  * @param {string} faixa  - Graduação atual (ex: 'Verde', 'Ponta Preta')
- * @returns {number}      - Meta de horas (52, 78 ou 104)
+ * @returns {number}      - Meta de horas (48)
  */
 function calcularMetaHoras(idade, faixa) {
-    if (faixa === 'Ponta Preta') return 104;
-
-    if (idade >= 4 && idade <= 10) {
-        if (['Branca', 'Ponta Amarela', 'Amarela', 'Ponta Verde'].includes(faixa)) return 78;
-        return 104;
-    } else {
-        if (['Branca', 'Ponta Amarela', 'Amarela', 'Ponta Verde'].includes(faixa)) return 52;
-        if (['Verde', 'Ponta Azul'].includes(faixa)) return 52;
-        return 78;
-    }
+    return 48;
 }
 
 
@@ -369,7 +452,7 @@ async function carregarListaChamada() {
             observacoes,
             foto_url,
             faixa_inicial_cadastro,
-            progresso_tecnico (faixa_atual, horas_acumuladas)
+            progresso_tecnico (faixa_atual, horas_acumuladas, presencas_total, observacoes_treino)
         `)
         .order('nome', { ascending: true });
 
@@ -525,14 +608,18 @@ async function carregarListaChamada() {
             btnEditar.style.cssText  = 'background:none;border:none;cursor:pointer;font-size:17px;padding:4px;';
             btnEditar.dataset.action = 'editar';
 
-            btnEditar.dataset.id           = aluno.id;
-            btnEditar.dataset.nome         = aluno.nome;
-            btnEditar.dataset.nasc         = aluno.data_nascimento || '';
-            btnEditar.dataset.cpf          = aluno.cpf             || '';
-            btnEditar.dataset.faixainicial = aluno.faixa_inicial_cadastro || '';
-            btnEditar.dataset.dobok        = aluno.tamanho_dobok   || '';
-            btnEditar.dataset.faixa        = aluno.tamanho_faixa   || '';
-            btnEditar.dataset.obs          = aluno.observacoes     || '';
+            btnEditar.dataset.id              = aluno.id;
+            btnEditar.dataset.nome            = aluno.nome;
+            btnEditar.dataset.nasc            = aluno.data_nascimento || '';
+            btnEditar.dataset.cpf             = aluno.cpf             || '';
+            btnEditar.dataset.faixainicial    = aluno.faixa_inicial_cadastro || '';
+            btnEditar.dataset.faixaatual      = progresso.faixa_atual || aluno.faixa_inicial_cadastro || 'Branca';
+            btnEditar.dataset.horasacumuladas = String(progresso.horas_acumuladas || 0);
+            btnEditar.dataset.presencastotal  = String(progresso.presencas_total || progresso.horas_acumuladas || 0);
+            btnEditar.dataset.obstreino       = progresso.observacoes_treino || '';
+            btnEditar.dataset.dobok           = aluno.tamanho_dobok   || '';
+            btnEditar.dataset.faixa           = aluno.tamanho_faixa   || '';
+            btnEditar.dataset.obs             = aluno.observacoes     || '';
 
             tdEditar.appendChild(btnEditar);
         } else {
@@ -814,7 +901,7 @@ async function carregarRelatorioPresenca(forcarRecarga = false) {
                     data_nascimento,
                     status,
                     faixa_inicial_cadastro,
-                    progresso_tecnico (faixa_atual, horas_acumuladas)
+                    progresso_tecnico (faixa_atual, horas_acumuladas, presencas_total, observacoes_treino)
                 `)
                 .eq('status', 'ativo')
                 .order('nome', { ascending: true }),
@@ -1658,7 +1745,7 @@ async function inicializarAbaCertificados() {
                 id,
                 nome,
                 faixa_inicial_cadastro,
-                progresso_tecnico (faixa_atual, horas_acumuladas)
+                progresso_tecnico (faixa_atual, horas_acumuladas, presencas_total, observacoes_treino)
             `)
             .eq('status', 'ativo')
             .order('nome', { ascending: true });

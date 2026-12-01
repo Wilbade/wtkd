@@ -419,7 +419,7 @@
         <a href="#" id="nav-relatorio" class="nav-item" onclick="alternarAba('aba-relatorio', this)"><span>📋</span>Presenças</a>
         <a href="#" id="nav-certificados" class="nav-item" onclick="alternarAba('aba-certificados', this)"><span>🎓</span>Certificados</a>
         <a href="#" id="nav-blog" class="nav-item" onclick="alternarAba('aba-blog', this)"><span>📰</span>Blog</a>
-        <a href="#" id="nav-matricula" class="nav-item" onclick="alternarAba('aba-cadastro', this)"><span>📝</span>Matrícula</a>
+        <a href="#" id="nav-matricula" class="nav-item" onclick="if(typeof iniciarNovoCadastro==='function') iniciarNovoCadastro(); alternarAba('aba-cadastro', this)"><span>📝</span>Matrícula</a>
         <a href="exame.html" id="nav-exame" class="nav-item"><span>🥋</span>Exame</a>
         <a href="#" onclick="fazerLogoff()" class="nav-item"><span>🚪</span>Sair</a>
     </nav>
@@ -1497,6 +1497,7 @@
     <div class="form-cadastro">
         <!-- ID oculto de controle: vazio = INSERT, preenchido = UPDATE -->
         <input type="hidden" id="aluno_id_edicao" value="">
+        <input type="hidden" id="faixa_atual_original" value="">
 
         <form id="formAluno" novalidate>
             <div class="form-grid">
@@ -1538,6 +1539,28 @@
                         <option value="Vermelha">2º Gub — Vermelha</option>
                         <option value="Ponta Preta">1º Gub — Ponta Preta</option>
                     </select>
+                </div>
+
+                <!-- Graduação Atual (visível no modo Edição: alterar aqui arquiva horas anteriores e zera o contador) -->
+                <div class="form-group full-width" id="bloco_faixa_atual_edicao" style="display: none; background: rgba(255, 159, 10, 0.06); border: 1px solid rgba(255, 159, 10, 0.35); border-radius: 10px; padding: 14px;">
+                    <label for="faixa_atual_edicao" style="color: #ff9f0a;">🥋 Graduação Atual (Mudança de Faixa)</label>
+                    <select id="faixa_atual_edicao">
+                        <option value="Branca">10º Gub — Branca</option>
+                        <option value="Ponta Amarela">9º Gub — Ponta Amarela</option>
+                        <option value="Amarela">8º Gub — Amarela</option>
+                        <option value="Ponta Verde">7º Gub — Ponta Verde</option>
+                        <option value="Verde">6º Gub — Verde</option>
+                        <option value="Ponta Azul">5º Gub — Ponta Azul</option>
+                        <option value="Azul">4º Gub — Azul</option>
+                        <option value="Ponta Vermelha">3º Gub — Ponta Vermelha</option>
+                        <option value="Vermelha">2º Gub — Vermelha</option>
+                        <option value="Ponta Preta">1º Gub — Ponta Preta</option>
+                        <option value="Preta 1º Dan">1º Dan — Preta</option>
+                    </select>
+                    <div style="font-size: 12px; color: #d1d1d6; margin-top: 6px; line-height: 1.4;">
+                        ⚡ Ao alterar a graduação atual e salvar, as <strong>horas da faixa anterior serão arquivadas</strong> automaticamente no histórico abaixo e o contador de horas para a próxima faixa (meta: <strong>48h</strong>) será <strong>zerado (0h)</strong>.
+                    </div>
+                    <div id="box_historico_horas_arquivadas" style="margin-top: 10px; padding: 10px; background: #101012; border: 1px solid #2c2c2e; border-radius: 8px; font-size: 12px; color: #a0a0a0; white-space: pre-line; display: none;"></div>
                 </div>
 
                 <!-- Tamanho Dobok -->
@@ -1690,7 +1713,7 @@
         }
     }
 </script>
-<script src="conexao.js?v=20261130b"></script>
+<script src="conexao.js?v=20261130c"></script>
 <!-- Quill JS -->
 <script src="https://cdn.quilljs.com/1.3.6/quill.js"></script>
 <script>
