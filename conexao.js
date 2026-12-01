@@ -554,9 +554,9 @@ async function carregarListaChamada() {
 
         if (isMaster(contaAtual) && statusFiltroChamada === 'ativo') {
             const btnArquivar = document.createElement('button');
-            btnArquivar.textContent       = '📦';
+            btnArquivar.textContent       = '📦 Arquivar';
             btnArquivar.title             = 'Arquivar Aluno (Tirar da Lista de Presença)';
-            btnArquivar.style.cssText     = 'background:none;border:none;cursor:pointer;font-size:17px;padding:4px;margin-left:3px;opacity:0.85;';
+            btnArquivar.style.cssText     = 'background:rgba(255,159,10,0.14);color:#ff9f0a;border:1px solid rgba(255,159,10,0.45);border-radius:6px;cursor:pointer;font-size:11.5px;font-weight:700;padding:5px 9px;margin-left:6px;vertical-align:middle;';
             btnArquivar.dataset.action    = 'arquivar';
             btnArquivar.dataset.alunoId   = aluno.id;
             btnArquivar.dataset.alunoNome = aluno.nome;
