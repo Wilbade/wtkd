@@ -258,7 +258,30 @@ async function cadastrarAluno(event) {
  *
  * @param {DOMStringMap} ds - dataset do elemento com [data-action="editar"]
  */
+function limparOpcoesLegadoSelect(selectEl) {
+    if (!selectEl) return;
+    selectEl.querySelectorAll('option[data-legado="1"]').forEach(opt => opt.remove());
+}
+
+function definirValorSelectFaixa(selectEl, valor) {
+    if (!selectEl) return;
+    limparOpcoesLegadoSelect(selectEl);
+    const val = (valor || 'Branca').trim();
+    const existe = Array.from(selectEl.options).some(opt => opt.value === val);
+    if (!existe && val) {
+        const optLegado = document.createElement('option');
+        optLegado.value = val;
+        optLegado.textContent = `${val} (Legado)`;
+        optLegado.dataset.legado = '1';
+        optLegado.hidden = true;
+        selectEl.insertBefore(optLegado, selectEl.firstChild);
+    }
+    selectEl.value = val;
+}
+
 function iniciarNovoCadastro() {
+    limparOpcoesLegadoSelect(document.getElementById('faixa_inicial'));
+    limparOpcoesLegadoSelect(document.getElementById('faixa_atual_edicao'));
     const form = document.getElementById('formAluno');
     if (form) form.reset();
     const idEd = document.getElementById('aluno_id_edicao');
@@ -279,7 +302,7 @@ function prepararEdicao(ds) {
 
     // Filtros para não exibir a string "null" nos inputs textuais
     document.getElementById('cpf').value          = (ds.cpf   && ds.cpf   !== 'null') ? ds.cpf   : '';
-    document.getElementById('faixa_inicial').value = ds.faixainicial || 'Branca';
+    definirValorSelectFaixa(document.getElementById('faixa_inicial'), ds.faixainicial || 'Branca');
     document.getElementById('tamanho_dobok').value = (ds.dobok && ds.dobok !== 'null') ? ds.dobok : '';
     document.getElementById('tamanho_faixa').value = (ds.faixa && ds.faixa !== 'null') ? ds.faixa : '';
     document.getElementById('observacoes').value   = (ds.obs   && ds.obs   !== 'null') ? ds.obs   : '';
@@ -291,7 +314,7 @@ function prepararEdicao(ds) {
     const boxHist         = document.getElementById('box_historico_horas_arquivadas');
 
     const faixaAtualVal = ds.faixaatual || ds.faixainicial || 'Branca';
-    if (selFaixaAtual) selFaixaAtual.value = faixaAtualVal;
+    definirValorSelectFaixa(selFaixaAtual, faixaAtualVal);
     if (inpFaixaOrig)  inpFaixaOrig.value  = faixaAtualVal;
     if (blocoFaixaAtual) blocoFaixaAtual.style.display = 'flex';
 
@@ -1652,15 +1675,14 @@ function abrirRelatorioPDFExterno() {
 // ============================================================================
 
 const CATALOGO_GUBS_PAINEL = [
-    { codigo: '9gub',  gubNum: '9º',  faixaTexto: 'Branca Ponta Amarela', labelCompleto: '9º GUB (Faixa Branca Ponta Amarela)', testeSeq: '1º' },
-    { codigo: '8gub',  gubNum: '8º',  faixaTexto: 'Amarela',              labelCompleto: '8º GUB (Faixa Amarela)',              testeSeq: '2º' },
-    { codigo: '7gub',  gubNum: '7º',  faixaTexto: 'Amarela Ponta Verde',  labelCompleto: '7º GUB (Faixa Amarela Ponta Verde)',  testeSeq: '3º' },
-    { codigo: '6gub',  gubNum: '6º',  faixaTexto: 'Verde',                labelCompleto: '6º GUB (Faixa Verde)',                testeSeq: '4º' },
-    { codigo: '5gub',  gubNum: '5º',  faixaTexto: 'Verde Ponta Azul',     labelCompleto: '5º GUB (Faixa Verde Ponta Azul)',     testeSeq: '5º' },
-    { codigo: '4gub',  gubNum: '4º',  faixaTexto: 'Azul',                 labelCompleto: '4º GUB (Faixa Azul)',                 testeSeq: '6º' },
-    { codigo: '3gub',  gubNum: '3º',  faixaTexto: 'Azul Ponta Vermelha',  labelCompleto: '3º GUB (Faixa Azul Ponta Vermelha)',  testeSeq: '7º' },
-    { codigo: '2gub',  gubNum: '2º',  faixaTexto: 'Vermelha',             labelCompleto: '2º GUB (Faixa Vermelha)',             testeSeq: '8º' },
-    { codigo: '1gub',  gubNum: '1º',  faixaTexto: 'Vermelha Ponta Preta', labelCompleto: '1º GUB (Faixa Vermelha Ponta Preta)', testeSeq: '9º' },
+    { codigo: '8gub',  gubNum: '8º',  faixaTexto: 'Amarela',              labelCompleto: '8º GUB (Faixa Amarela)',              testeSeq: '1º' },
+    { codigo: '7gub',  gubNum: '7º',  faixaTexto: 'Amarela Ponta Verde',  labelCompleto: '7º GUB (Faixa Amarela Ponta Verde)',  testeSeq: '2º' },
+    { codigo: '6gub',  gubNum: '6º',  faixaTexto: 'Verde',                labelCompleto: '6º GUB (Faixa Verde)',                testeSeq: '3º' },
+    { codigo: '5gub',  gubNum: '5º',  faixaTexto: 'Verde Ponta Azul',     labelCompleto: '5º GUB (Faixa Verde Ponta Azul)',     testeSeq: '4º' },
+    { codigo: '4gub',  gubNum: '4º',  faixaTexto: 'Azul',                 labelCompleto: '4º GUB (Faixa Azul)',                 testeSeq: '5º' },
+    { codigo: '3gub',  gubNum: '3º',  faixaTexto: 'Azul Ponta Vermelha',  labelCompleto: '3º GUB (Faixa Azul Ponta Vermelha)',  testeSeq: '6º' },
+    { codigo: '2gub',  gubNum: '2º',  faixaTexto: 'Vermelha',             labelCompleto: '2º GUB (Faixa Vermelha)',             testeSeq: '7º' },
+    { codigo: '1gub',  gubNum: '1º',  faixaTexto: 'Vermelha Ponta Preta', labelCompleto: '1º GUB (Faixa Vermelha Ponta Preta)', testeSeq: '8º' },
     { codigo: '10gub', gubNum: '10º', faixaTexto: 'Branca',               labelCompleto: '10º GUB (Faixa Branca)',              testeSeq: '1º' }
 ];
 
@@ -1677,7 +1699,8 @@ function normalizarTextoComparacao(str) {
 }
 
 /**
- * Resolve o código de GUB ('9gub', '8gub', '7gub'...) a partir de texto ou faixa do banco.
+ * Resolve o código de GUB ('8gub', '7gub'...) a partir de texto ou faixa do banco.
+ * Nota: 10º GUB (Branca) promove diretamente para 8º GUB (Amarela); registros legados de Ponta Amarela (9º GUB) também promovem para 8º GUB.
  */
 function resolverGubPainel(textoOuFaixa, promoverParaProxima = false) {
     const s = normalizarTextoComparacao(textoOuFaixa);
@@ -1709,11 +1732,11 @@ function resolverGubPainel(textoOuFaixa, promoverParaProxima = false) {
     }
 
     if (!promoverParaProxima) {
-        return CATALOGO_GUBS_PAINEL.find(g => g.codigo === cod) || CATALOGO_GUBS_PAINEL[1];
+        return CATALOGO_GUBS_PAINEL.find(g => g.codigo === cod) || CATALOGO_GUBS_PAINEL[0];
     }
 
     const MAPA_PROX = {
-        '10gub': '9gub',
+        '10gub': '8gub',
         '9gub':  '8gub',
         '8gub':  '7gub',
         '7gub':  '6gub',
@@ -1726,7 +1749,7 @@ function resolverGubPainel(textoOuFaixa, promoverParaProxima = false) {
     };
 
     const prox = MAPA_PROX[cod] || '8gub';
-    return CATALOGO_GUBS_PAINEL.find(g => g.codigo === prox) || CATALOGO_GUBS_PAINEL[1];
+    return CATALOGO_GUBS_PAINEL.find(g => g.codigo === prox) || CATALOGO_GUBS_PAINEL[0];
 }
 
 /**
@@ -1841,9 +1864,9 @@ function importarTextoParaLoteCertificados(substituir = false) {
             if (gubPadraoSelect === 'auto' && alunoBanco) {
                 gubFinal = resolverGubPainel(alunoBanco.faixaAtual, true);
             } else if (gubPadraoSelect !== 'auto') {
-                gubFinal = CATALOGO_GUBS_PAINEL.find(g => g.codigo === gubPadraoSelect) || CATALOGO_GUBS_PAINEL[1];
+                gubFinal = CATALOGO_GUBS_PAINEL.find(g => g.codigo === gubPadraoSelect) || CATALOGO_GUBS_PAINEL[0];
             } else {
-                gubFinal = CATALOGO_GUBS_PAINEL[1]; // 8º GUB (Faixa Amarela)
+                gubFinal = CATALOGO_GUBS_PAINEL[0]; // 8º GUB (Faixa Amarela)
             }
         }
 
@@ -1921,7 +1944,7 @@ function carregarTodosAlunosAtivosNoLote() {
 
 function adicionarLinhaEmBrancoLote() {
     const gubPadraoSelect = document.getElementById('lote_cert_gub_padrao')?.value || '8gub';
-    const gubObj = CATALOGO_GUBS_PAINEL.find(g => g.codigo === gubPadraoSelect) || CATALOGO_GUBS_PAINEL[1];
+    const gubObj = CATALOGO_GUBS_PAINEL.find(g => g.codigo === gubPadraoSelect) || CATALOGO_GUBS_PAINEL[0];
     const mediaPadrao = (document.getElementById('lote_cert_media_padrao')?.value || '').trim();
 
     itensLoteCertificados.push({

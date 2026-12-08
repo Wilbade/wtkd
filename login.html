@@ -412,20 +412,43 @@
                 return;
             }
 
+            // Captura o token gerado pelo widget Cloudflare Turnstile
+            const captchaToken = (window.turnstile && typeof window.turnstile.getResponse === 'function')
+                ? window.turnstile.getResponse()
+                : (document.querySelector('input[name="cf-turnstile-response"]')?.value || '');
+
+            if (!captchaToken) {
+                errorAuth.textContent = "Complete a verificação de segurança (Cloudflare) antes de entrar.";
+                return;
+            }
+
             setBtnLoading(btnAuth, true);
 
-            const { data, error } = await _supabase.auth.signInWithPassword({ email, password });
+            const { data, error } = await _supabase.auth.signInWithPassword({
+                email,
+                password,
+                options: { captchaToken }
+            });
 
             setBtnLoading(btnAuth, false);
 
             if (error) {
+                // Token do Turnstile é de uso único — reseta para permitir nova tentativa
+                if (window.turnstile && typeof window.turnstile.reset === 'function') {
+                    window.turnstile.reset();
+                }
+
                 // Traduz erros comuns do Supabase para português
                 const errosTraduzidos = {
                     'Invalid login credentials': 'Credenciais inválidas. Verifique e-mail e senha.',
                     'Email not confirmed': 'E-mail não confirmado. Verifique sua caixa de entrada.',
                     'Too many requests': 'Muitas tentativas. Aguarde alguns minutos.'
                 };
-                errorAuth.textContent = errosTraduzidos[error.message] || `Erro: ${error.message}`;
+                if (error.message && error.message.toLowerCase().includes('captcha')) {
+                    errorAuth.textContent = 'Falha na verificação de segurança (Cloudflare). Tente novamente.';
+                } else {
+                    errorAuth.textContent = errosTraduzidos[error.message] || `Erro: ${error.message}`;
+                }
             } else {
                 // Login bem-sucedido: extrai o identificador curto da conta
                 // "avaliador1@wtkd.com.br" → "avaliador1"

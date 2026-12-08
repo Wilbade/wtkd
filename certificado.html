@@ -553,15 +553,14 @@
         // TABELA OFICIAL DE GUBs E NOMENCLATURA DO CERTIFICADO
         // ============================================================
         const CATALOGO_GUBS = [
-            { codigo: '9gub',   gubNum: '9º',  faixaTexto: 'Branca Ponta Amarela',   labelCompleto: '9º GUB (Faixa Branca Ponta Amarela)',   testeSeq: '1º' },
-            { codigo: '8gub',   gubNum: '8º',  faixaTexto: 'Amarela',                labelCompleto: '8º GUB (Faixa Amarela)',                testeSeq: '2º' },
-            { codigo: '7gub',   gubNum: '7º',  faixaTexto: 'Amarela Ponta Verde',    labelCompleto: '7º GUB (Faixa Amarela Ponta Verde)',    testeSeq: '3º' },
-            { codigo: '6gub',   gubNum: '6º',  faixaTexto: 'Verde',                  labelCompleto: '6º GUB (Faixa Verde)',                  testeSeq: '4º' },
-            { codigo: '5gub',   gubNum: '5º',  faixaTexto: 'Verde Ponta Azul',       labelCompleto: '5º GUB (Faixa Verde Ponta Azul)',       testeSeq: '5º' },
-            { codigo: '4gub',   gubNum: '4º',  faixaTexto: 'Azul',                   labelCompleto: '4º GUB (Faixa Azul)',                   testeSeq: '6º' },
-            { codigo: '3gub',   gubNum: '3º',  faixaTexto: 'Azul Ponta Vermelha',    labelCompleto: '3º GUB (Faixa Azul Ponta Vermelha)',    testeSeq: '7º' },
-            { codigo: '2gub',   gubNum: '2º',  faixaTexto: 'Vermelha',               labelCompleto: '2º GUB (Faixa Vermelha)',               testeSeq: '8º' },
-            { codigo: '1gub',   gubNum: '1º',  faixaTexto: 'Vermelha Ponta Preta',   labelCompleto: '1º GUB (Faixa Vermelha Ponta Preta)',   testeSeq: '9º' },
+            { codigo: '8gub',   gubNum: '8º',  faixaTexto: 'Amarela',                labelCompleto: '8º GUB (Faixa Amarela)',                testeSeq: '1º' },
+            { codigo: '7gub',   gubNum: '7º',  faixaTexto: 'Amarela Ponta Verde',    labelCompleto: '7º GUB (Faixa Amarela Ponta Verde)',    testeSeq: '2º' },
+            { codigo: '6gub',   gubNum: '6º',  faixaTexto: 'Verde',                  labelCompleto: '6º GUB (Faixa Verde)',                  testeSeq: '3º' },
+            { codigo: '5gub',   gubNum: '5º',  faixaTexto: 'Verde Ponta Azul',       labelCompleto: '5º GUB (Faixa Verde Ponta Azul)',       testeSeq: '4º' },
+            { codigo: '4gub',   gubNum: '4º',  faixaTexto: 'Azul',                   labelCompleto: '4º GUB (Faixa Azul)',                   testeSeq: '5º' },
+            { codigo: '3gub',   gubNum: '3º',  faixaTexto: 'Azul Ponta Vermelha',    labelCompleto: '3º GUB (Faixa Azul Ponta Vermelha)',    testeSeq: '6º' },
+            { codigo: '2gub',   gubNum: '2º',  faixaTexto: 'Vermelha',               labelCompleto: '2º GUB (Faixa Vermelha)',               testeSeq: '7º' },
+            { codigo: '1gub',   gubNum: '1º',  faixaTexto: 'Vermelha Ponta Preta',   labelCompleto: '1º GUB (Faixa Vermelha Ponta Preta)',   testeSeq: '8º' },
             { codigo: '10gub',  gubNum: '10º', faixaTexto: 'Branca',                 labelCompleto: '10º GUB (Faixa Branca)',                testeSeq: '1º' },
             { codigo: 'branco', gubNum: '__º', faixaTexto: '______________________', labelCompleto: 'Em Branco: __º GUB (Faixa ______________________)', testeSeq: '' }
         ];
@@ -572,7 +571,7 @@
 
         /**
          * Resolve o objeto do CATALOGO_GUBS a partir do nome da faixa no banco ou texto livre.
-         * @param {string} faixaInput - Ex: 'Ponta Amarela', 'Amarela', '7º GUB (Faixa Amarela Ponta Verde)'
+         * @param {string} faixaInput - Ex: 'Branca', 'Amarela', '7º GUB (Faixa Amarela Ponta Verde)'
          * @param {boolean} promoverParaProxima - Se true, retorna a PRÓXIMA faixa que o aluno vai conquistar no exame.
          */
         function resolverGubOficial(faixaInput, promoverParaProxima = false) {
@@ -583,7 +582,7 @@
             if (direto && !promoverParaProxima) return direto;
 
             // Mapa da faixa atual do banco -> código atual e código da próxima faixa (promoção)
-            let codigoAtual = '9gub';
+            let codigoAtual = '8gub';
             if (str.includes('9') || str.includes('ponta amarela')) {
                 codigoAtual = '9gub';
             } else if (str.includes('7') || str.includes('ponta verde')) {
@@ -610,10 +609,10 @@
                 return CATALOGO_GUBS.find(g => g.codigo === codigoAtual) || CATALOGO_GUBS[0];
             }
 
-            // Sequência de promoção de exame:
+            // Sequência de promoção de exame (10º GUB pula direto para 8º GUB):
             const MAPA_PROMOCAO = {
-                '10gub': '9gub', // Branca -> 9º GUB (Faixa Branca Ponta Amarela)
-                '9gub':  '8gub', // Ponta Amarela -> 8º GUB (Faixa Amarela)
+                '10gub': '8gub', // Branca -> 8º GUB (Faixa Amarela)
+                '9gub':  '8gub', // Legado Ponta Amarela -> 8º GUB (Faixa Amarela)
                 '8gub':  '7gub', // Amarela -> 7º GUB (Faixa Amarela Ponta Verde)
                 '7gub':  '6gub', // Ponta Verde -> 6º GUB (Faixa Verde)
                 '6gub':  '5gub', // Verde -> 5º GUB (Faixa Verde Ponta Azul)
@@ -625,7 +624,7 @@
             };
 
             const proxCodigo = MAPA_PROMOCAO[codigoAtual] || '8gub';
-            return CATALOGO_GUBS.find(g => g.codigo === proxCodigo) || CATALOGO_GUBS[1];
+            return CATALOGO_GUBS.find(g => g.codigo === proxCodigo) || CATALOGO_GUBS[0];
         }
 
         function formatarDataExtenso(dataISO) {

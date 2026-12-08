@@ -206,7 +206,6 @@ O GitHub Pages publica automaticamente a partir da branch `main`.
 | Chave no banco | Exibição |
 |---|---|
 | `Branca` | 10º Gub |
-| `Ponta Amarela` | 9º Gub |
 | `Amarela` | 8º Gub |
 | `Ponta Verde` | 7º Gub |
 | `Verde` | 6º Gub |
